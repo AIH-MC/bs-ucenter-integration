@@ -37,13 +37,6 @@ return static function (Dispatcher $events, Filter $filter, Settings $settings, 
             'ucenter_recaptcha_invisible' => (bool) option('recaptcha_invisible'),
         ]);
     });
-    $filter->add('auth_page_rows:login', static function (array $rows) use ($namespace, $settings): array {
-        if ($settings->hasRestSecret()) {
-            $rows[] = $namespace.'auth.login-link';
-        }
-
-        return $rows;
-    });
     $filter->add('auth_page_rows:register', static function (array $rows) use ($namespace, $settings): array {
         if ($settings->registrationClosed()) {
             return [$namespace.'auth.external-registration'];

@@ -37,7 +37,7 @@ final class AuthController
         return $this->completeLogin($request, $account);
     }
 
-    public function loginAfterNativeFailure(Request $request, JsonResponse $native): JsonResponse
+    public function loginFromNativeForm(Request $request, JsonResponse $native, ?int $expectedUid = null): JsonResponse
     {
         $ip = (string) $this->filter->apply('client_ip', (new Whip())->getValidIpAddress());
         try {
@@ -51,7 +51,7 @@ final class AuthController
 
             return json('UCenter 暂时无法处理登录请求。', 1, (array) ($native->getData(true)['data'] ?? []));
         }
-        if ($account['status'] <= 0) {
+        if ($account['status'] <= 0 || ($expectedUid !== null && $account['status'] !== $expectedUid)) {
             return $native;
         }
 

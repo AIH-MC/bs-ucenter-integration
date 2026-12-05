@@ -21,7 +21,7 @@
 | `/user/register` | 允许皮肤站发起注册时创建 UCenter 账号 |
 | `/user/synlogin` | 发起皮肤站到论坛的同步登录 |
 
-将 UCenter HTTPS 地址、REST AppID 和 REST Secret 填入插件配置。UCenter REST 服务依赖其自身的 Redis 配置。保存后，原登录表单可直接使用 UCenter 用户名或邮箱及密码，已有皮肤站账号仍可使用本地密码。
+将 UCenter HTTPS 地址、REST AppID 和 REST Secret 填入插件配置。UCenter REST 服务依赖其自身的 Redis 配置。保存后，在原登录表单输入 UCenter 用户名或注册邮箱及当前密码。绑定后的账号每次都由 UCenter 验证密码，UCenter 改密后直接使用新密码登录。未绑定的皮肤站账号继续使用本地密码。
 
 ### 注册与绑定
 

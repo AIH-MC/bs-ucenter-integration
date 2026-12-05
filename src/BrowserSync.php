@@ -37,9 +37,7 @@ final class BrowserSync
         string $destination,
         ?string $source,
     ): Response|RedirectResponse {
-        $origins = $remoteId !== null && $source === null
-            ? $this->settings->syncOrigins()
-            : array_diff($this->settings->topLevelSyncOrigins(), [$source]);
+        $origins = array_diff($this->settings->syncOrigins(), [$source]);
         $legacyId = $this->settings->legacyAppId();
         if ($legacyId <= 0 || $origins === []) {
             return redirect()->to($destination);
@@ -60,22 +58,15 @@ final class BrowserSync
 
     private function begin(Request $request, array $targets, string $destination): Response|RedirectResponse
     {
-        $topLevel = $this->settings->topLevelSyncOrigins();
         $steps = [];
-        $iframes = [];
         foreach ($targets as $target) {
             $origin = SyncTargets::origin($target);
-            if (!in_array($origin, $topLevel, true)) {
-                $iframes[] = $target;
-
-                continue;
-            }
-
             parse_str(parse_url($target, PHP_URL_QUERY) ?? '', $parameters);
-            if (parse_url($target, PHP_URL_PATH) === '/api/uc.php'
+            $path = parse_url($target, PHP_URL_PATH);
+            if (in_array($path, ['/api/acgnai-sync', '/api/aih-uc-sync'], true)
                 && is_string($parameters['code'] ?? null) && $parameters['code'] !== ''
                 && is_string($parameters['time'] ?? null) && ctype_digit($parameters['time'])) {
-                $steps[$origin] ??= $parameters;
+                $steps[$origin] ??= ['path' => $path, 'parameters' => $parameters];
             }
         }
 
@@ -86,7 +77,6 @@ final class BrowserSync
             'instance' => $this->settings->instance(),
             'expires' => time() + 55,
             'steps' => $steps,
-            'iframes' => $iframes,
             'destination' => $destination,
         ]);
     }
@@ -111,24 +101,22 @@ final class BrowserSync
     {
         $origin = array_key_first($flow['steps']);
         if ($origin === null) {
-            if ($flow['iframes'] === []) {
-                return redirect()->to($flow['destination']);
-            }
-
-            return response()->view('Integration\\UCenter::auth.synchronize', [
-                'targets' => $flow['iframes'],
-                'destination' => $flow['destination'],
-            ], 200, ['Cache-Control' => 'no-store', 'Referrer-Policy' => 'no-referrer']);
+            return redirect()->to($flow['destination']);
         }
 
-        $parameters = $flow['steps'][$origin];
+        $step = $flow['steps'][$origin];
+        if (!isset($step['path'])) {
+            return redirect()->to($flow['destination']);
+        }
+
+        ['path' => $path, 'parameters' => $parameters] = $step;
         unset($flow['steps'][$origin]);
         $flow['token'] = bin2hex(random_bytes(16));
         $request->session()->put('ucenter.browser_sync', $flow);
         $parameters['return_path'] = route('ucenter.sync.next', ['token' => $flow['token']], false);
 
         return response()->view('Integration\\UCenter::auth.sync-hop', [
-            'target' => $origin.'/api/uc.php?'.http_build_query($parameters, '', '&', PHP_QUERY_RFC3986),
+            'target' => $origin.$path.'?'.http_build_query($parameters, '', '&', PHP_QUERY_RFC3986),
             'origin' => $origin,
             'destination' => $flow['destination'],
             'step_token' => $flow['token'],

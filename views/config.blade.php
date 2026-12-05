@@ -8,7 +8,6 @@
     $registrationClosed = (string) old('registration_closed', $settings->registrationClosed() ? '1' : '0') === '1';
     $legacyAppId = old('legacy_app_id', $settings->legacyAppId() > 0 ? (string) $settings->legacyAppId() : '');
     $syncOrigins = old('sync_origins', implode("\n", $settings->syncOrigins()));
-    $topLevelSyncOrigins = old('top_level_sync_origins', implode("\n", $settings->topLevelSyncOrigins()));
 @endphp
 
 <div class="content-wrapper">
@@ -115,48 +114,24 @@
                                 </div>
 
                                 <hr>
-                                <h5 class="mb-3">传统通信凭据（同步登录与通信探测）</h5>
+                                <h5 class="mb-3">传统通信配置（同步登录与通信探测）</h5>
 
-                                <div class="form-row">
-                                    <div class="form-group col-md-6">
-                                        <label for="ucenter-legacy-app-id">传统应用 ID</label>
-                                        <input
-                                            id="ucenter-legacy-app-id"
-                                            name="legacy_app_id"
-                                            type="number"
-                                            min="1"
-                                            step="1"
-                                            class="form-control @error('legacy_app_id') is-invalid @enderror"
-                                            value="{{ $legacyAppId }}"
-                                            placeholder="留空则不启用同步登录"
-                                        >
-                                        @error('legacy_app_id')
-                                            <div class="invalid-feedback">{{ $message }}</div>
-                                        @enderror
-                                    </div>
-
-                                    <div class="form-group col-md-6">
-                                        <label for="ucenter-legacy-key">
-                                            传统通信密钥
-                                            @if ($settings->hasLegacyKey())
-                                                <span class="badge badge-success ml-1">已保存</span>
-                                            @else
-                                                <span class="badge badge-secondary ml-1">未设置</span>
-                                            @endif
-                                        </label>
-                                        <input
-                                            id="ucenter-legacy-key"
-                                            name="legacy_key"
-                                            type="password"
-                                            class="form-control @error('legacy_key') is-invalid @enderror"
-                                            value=""
-                                            autocomplete="new-password"
-                                            placeholder="{{ $settings->hasLegacyKey() ? '已加密保存，留空则保持不变' : '请输入传统通信密钥' }}"
-                                        >
-                                        @error('legacy_key')
-                                            <div class="invalid-feedback">{{ $message }}</div>
-                                        @enderror
-                                    </div>
+                                <div class="form-group">
+                                    <label for="ucenter-legacy-app-id">传统应用 ID</label>
+                                    <input
+                                        id="ucenter-legacy-app-id"
+                                        name="legacy_app_id"
+                                        type="number"
+                                        min="1"
+                                        step="1"
+                                        class="form-control @error('legacy_app_id') is-invalid @enderror"
+                                        value="{{ $legacyAppId }}"
+                                        placeholder="留空则不启用同步登录"
+                                    >
+                                    <small class="form-text text-muted">传统回调共用上方 REST 密钥，在 UCenter 传统应用中配置的通信密钥必须与本插件的 REST 密钥一致。</small>
+                                    @error('legacy_app_id')
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
                                 </div>
 
                                 <div class="form-group">
@@ -168,23 +143,8 @@
                                         class="form-control @error('sync_origins') is-invalid @enderror"
                                         placeholder="https://bbs.example.com&#10;https://portal.example.com:8443"
                                     >{{ $syncOrigins }}</textarea>
-                                    <small class="form-text text-muted">每行填写一个 HTTPS 站点源地址（含主机与可选端口，不含路径与查询参数）。</small>
+                                    <small class="form-text text-muted">每行填写一个 HTTPS 站点源地址（含主机与可选端口，不含路径与查询参数），这些站点源同时用于顶层跳转同步登录。</small>
                                     @error('sync_origins')
-                                        <div class="invalid-feedback">{{ $message }}</div>
-                                    @enderror
-                                </div>
-
-                                <div class="form-group">
-                                    <label for="ucenter-top-level-sync-origins">顶层跳转站点（每行一个 HTTPS 源）</label>
-                                    <textarea
-                                        id="ucenter-top-level-sync-origins"
-                                        name="top_level_sync_origins"
-                                        rows="4"
-                                        class="form-control @error('top_level_sync_origins') is-invalid @enderror"
-                                        placeholder="https://bbs.example.com"
-                                    >{{ $topLevelSyncOrigins }}</textarea>
-                                    <small class="form-text text-muted">每行填写一个 HTTPS 站点源地址，必须位于上方允许列表中且支持 <code>return_path</code>，用于需要顶层跳转登录以写入 Cookie 的站点。</small>
-                                    @error('top_level_sync_origins')
                                         <div class="invalid-feedback">{{ $message }}</div>
                                     @enderror
                                 </div>
@@ -245,10 +205,10 @@
                             <h3 class="card-title">配置说明</h3>
                         </div>
                         <div class="card-body small">
-                            <p class="font-weight-bold mb-1">1. 两种凭据的用途</p>
+                            <p class="font-weight-bold mb-1">1. 凭据与通信配置说明</p>
                             <ul class="pl-3 mb-3">
-                                <li><strong>REST API 凭据</strong>（REST 应用 ID 与密钥）：用于皮肤站向 UCenter 发起登录校验与账号注册，为必填项。</li>
-                                <li><strong>传统通信凭据</strong>（传统应用 ID 与通信密钥）：用于同步登录分发与接收 UCenter 通信探测，按需配置。</li>
+                                <li><strong>REST API 凭据</strong>（REST 应用 ID 与密钥）：用于皮肤站向 UCenter 发起登录校验与账号注册，为必填项；REST 密钥同时用于校验传统通信回调。</li>
+                                <li><strong>传统应用 ID</strong>：用于同步登录分发与接收 UCenter 通信探测，按需配置。在 UCenter 传统应用中配置的通信密钥必须与本插件的 REST 密钥一致。</li>
                             </ul>
 
                             <p class="font-weight-bold mb-1">2. 通信探测与同步接收地址</p>
@@ -256,7 +216,7 @@
                             <div class="bg-light border rounded p-2 mb-2 text-break">
                                 <code>{{ route('ucenter.sync.receive') }}</code>
                             </div>
-                            <p class="text-muted mb-0">保存传统通信密钥后，UCenter 发起 <code>test</code> 通信探测将返回 <code>1</code>；所有密钥均加密存储，页面不会回显明文。</p>
+                            <p class="text-muted mb-0">保存 REST 密钥并确保其与 UCenter 传统应用通信密钥一致后，UCenter 发起 <code>test</code> 通信探测将返回 <code>1</code>；密钥加密存储，页面不会回显明文。</p>
                         </div>
                     </div>
                 </div>

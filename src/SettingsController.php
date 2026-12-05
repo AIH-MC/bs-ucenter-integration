@@ -14,11 +14,10 @@ final class SettingsController
 {
     public function save(Request $request): RedirectResponse
     {
-        $secrets = $request->only('rest_secret', 'legacy_key');
+        $secrets = $request->only('rest_secret');
         $request->replace($request->except('rest_secret', 'legacy_key'));
         Validator::make($secrets, [
             'rest_secret' => ['nullable', 'string', 'max:255'],
-            'legacy_key' => ['nullable', 'string', 'max:255'],
         ])->validate();
 
         $data = $request->validate([
@@ -28,7 +27,6 @@ final class SettingsController
             'registration_closed' => ['required', 'boolean'],
             'registration_url' => ['nullable', 'required_if:registration_closed,1', 'url:https', 'max:255'],
             'sync_origins' => ['nullable', 'string', 'max:2000'],
-            'top_level_sync_origins' => ['nullable', 'string', 'max:2000'],
         ]);
 
         $parts = parse_url($data['url']);
@@ -39,10 +37,6 @@ final class SettingsController
         }
 
         $origins = $this->parseOrigins($data, 'sync_origins');
-        $topLevelOrigins = $this->parseOrigins($data, 'top_level_sync_origins');
-        if (array_diff($topLevelOrigins, $origins) !== []) {
-            throw ValidationException::withMessages(['top_level_sync_origins' => '顶层跳转站点必须已列入同步登录允许站点。']);
-        }
 
         $options = [
             'ucenter_url' => rtrim($data['url'], '/'),
@@ -51,12 +45,9 @@ final class SettingsController
             'ucenter_registration_closed' => $data['registration_closed'] ? '1' : '0',
             'ucenter_registration_url' => (string) ($data['registration_url'] ?? ''),
             'ucenter_sync_origins' => json_encode($origins, JSON_THROW_ON_ERROR),
-            'ucenter_top_level_sync_origins' => json_encode($topLevelOrigins, JSON_THROW_ON_ERROR),
         ];
-        foreach (['rest_secret', 'legacy_key'] as $name) {
-            if (!empty($secrets[$name])) {
-                $options['ucenter_'.$name] = Crypt::encryptString($secrets[$name]);
-            }
+        if (!empty($secrets['rest_secret'])) {
+            $options['ucenter_rest_secret'] = Crypt::encryptString($secrets['rest_secret']);
         }
         option($options);
 

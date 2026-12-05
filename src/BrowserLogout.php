@@ -22,7 +22,7 @@ final class BrowserLogout
         if ($request->isMethod('POST')) {
             $user = $request->user();
             $sync = $user !== null && $this->settings->legacyAppId() > 0
-                && $this->settings->topLevelSyncOrigins() !== [] && $this->accounts->remoteId($user) !== null;
+                && $this->settings->syncOrigins() !== [] && $this->accounts->remoteId($user) !== null;
             $response = $next($request);
             if ($sync && $response->isSuccessful() && $request->user() === null) {
                 $request->session()->invalidate();

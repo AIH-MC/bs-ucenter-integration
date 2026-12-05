@@ -22,7 +22,7 @@ final class SyncController
         BrowserSync $browserSync,
     ): Response|RedirectResponse {
         $code = $request->query('code');
-        $message = is_string($code) ? $codec->decode($code, $settings->legacyKey(), time()) : null;
+        $message = is_string($code) ? $codec->decode($code, $settings->restSecret(), time()) : null;
         if ($message === null) {
             return $this->plain('-1', 403);
         }
@@ -34,7 +34,7 @@ final class SyncController
         $source = null;
         if ($returnPath !== null) {
             $source = SyncTargets::origin((string) $request->headers->get('referer'));
-            if ($source === null || !in_array($source, $settings->topLevelSyncOrigins(), true)
+            if ($source === null || !in_array($source, $settings->syncOrigins(), true)
                 || !$this->validReturnPath($returnPath)) {
                 return $this->plain('-1', 403);
             }
@@ -99,7 +99,7 @@ final class SyncController
 
         return !str_starts_with($path, '//') && !str_contains($path, '\\')
             && !preg_match('/[\x00-\x1f\x7f]/', $path)
-            && !in_array(parse_url($path, PHP_URL_PATH), ['/api/uc.php', '/api/ucenter-sync'], true);
+            && !in_array(parse_url($path, PHP_URL_PATH), ['/api/bs-sync', '/api/acgnai-sync', '/api/aih-uc-sync'], true);
     }
 
     private function plain(string $body, int $status = 200): Response

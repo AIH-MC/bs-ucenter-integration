@@ -46,19 +46,9 @@ final class Settings
         return (string) option('ucenter_registration_url', '', true);
     }
 
-    public function legacyKey(): string
-    {
-        return $this->secret('ucenter_legacy_key');
-    }
-
     public function syncOrigins(): array
     {
         return $this->syncOriginList('ucenter_sync_origins');
-    }
-
-    public function topLevelSyncOrigins(): array
-    {
-        return array_intersect($this->syncOriginList('ucenter_top_level_sync_origins'), $this->syncOrigins());
     }
 
     public function hasRestSecret(): bool
@@ -66,9 +56,11 @@ final class Settings
         return (string) option('ucenter_rest_secret', '', true) !== '';
     }
 
-    public function hasLegacyKey(): bool
+    public function restSecret(): string
     {
-        return (string) option('ucenter_legacy_key', '', true) !== '';
+        $stored = (string) option('ucenter_rest_secret', '', true);
+
+        return $stored === '' ? '' : Crypt::decryptString($stored);
     }
 
     public function client(): Client
@@ -76,7 +68,7 @@ final class Settings
         return new Client(
             $this->url(),
             $this->restAppId(),
-            $this->secret('ucenter_rest_secret'),
+            $this->restSecret(),
             CaBundle::getSystemCaRootBundlePath(),
             Cache::store(),
         );
@@ -93,12 +85,5 @@ final class Settings
         $origins = json_decode((string) $serialized, true);
 
         return is_array($origins) ? $origins : [];
-    }
-
-    private function secret(string $key): string
-    {
-        $stored = (string) option($key, '', true);
-
-        return $stored === '' ? '' : Crypt::decryptString($stored);
     }
 }

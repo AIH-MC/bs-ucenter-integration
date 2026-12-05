@@ -94,7 +94,7 @@ return static function (Dispatcher $events, Filter $filter, Settings $settings, 
         $router->post('admin/ucenter/settings', [SettingsController::class, 'save'])
             ->middleware(['web', 'authorize', 'role:super-admin'])
             ->name('ucenter.settings.save');
-        $router->get('api/ucenter-sync', [SyncController::class, 'receive'])
+        $router->get('api/bs-sync', [SyncController::class, 'receive'])
             ->middleware('web')
             ->name('ucenter.sync.receive');
     });

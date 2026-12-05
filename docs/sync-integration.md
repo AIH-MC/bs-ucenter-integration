@@ -4,14 +4,24 @@
 
 ## 配置 UCenter 应用
 
-1. 为新业务站登记传统应用，填写 HTTPS 应用地址和通信密钥，启用同步登录。接入皮肤站顶层流程的业务站使用 `/api/uc.php`，应用接口文件名填 `uc.php`。
-2. 为发起同步的后端授权 REST `/user/login`、`/user/synlogin` 和 `/user/synlogout`。使用 REST AppID 和 Secret 获取访问令牌。生成回调时，在 `/user/synlogin/{appId}` 或 `/user/synlogout/{appId}` 路径中填发起站的传统应用 ID。
-3. 把新业务站添加到皮肤站「同步登录允许站点源」和「顶层跳转站点」。语音站与用户中心通过逗号分隔的 `UCENTER_SYNC_PEER` 信任已部署的对端。可信源填写 HTTPS 协议、主机和可选端口。新站也要信任皮肤站发出的回调。
+1. 为新业务站登记传统应用，填写 HTTPS 应用地址和通信密钥，启用同步登录。皮肤站传统应用的通信密钥须与插件 REST Secret 一致。将业务站实际的 `/api/` 回调文件名填入 UCenter，并在皮肤站插件中允许该路径。当前皮肤站、语音站和用户中心的接口文件名分别为 `bs-sync`、`acgnai-sync` 和 `aih-uc-sync`。
+2. 为发起同步的后端授权 REST `/user/login`、`/user/synlogin` 和 `/user/synlogout`。使用 REST AppID 和 Secret 获取访问令牌。生成回调时，在 `/user/synlogin/{appId}` 或 `/user/synlogout/{appId}` 路径中填发起站的传统应用 ID。语音站在 UCenter 整合设置的「传统应用 ID」中填 `19`，用户中心通过下方的 `sync_app_id` 使用 `20`，皮肤站继续使用插件里的「传统应用 ID」。
+3. 将业务站加入皮肤站「同步登录允许站点源」。该名单同时用于顶层跳转。语音站在 UCenter 整合设置的「同步站点源」里每行填写一个地址，默认包含用户中心和皮肤站。用户中心在 `config.toml` 的 `[ucenter]` 下填写 `sync_peers`，默认包含语音站和皮肤站。可信源填写 HTTPS 协议、主机和可选端口。
 4. 确认 UCenter 应用管理显示「通信成功」。传统签名 `action=test` 应返回 HTTP 200 和纯文本 `1`，这一步只验证服务器通信。
+
+用户中心配置示例。在已有的 `[ucenter]` 段内添加传统应用 ID 和同步站点，每行一个地址。`sync_peers = []` 会关闭跨站同步。
+
+```toml
+sync_app_id = 20
+sync_peers = [
+    "https://www.acgnai.top",
+    "https://skin.aihmc.top",
+]
+```
 
 ## 浏览器同步登录
 
-发起站先验证账号并建立本站会话，再以 UCenter UID 请求 `/user/synlogin/{appId}`。从响应中选取可信 HTTPS 源的签名回调。业务站发起时优先选择皮肤站的 `/api/ucenter-sync`，由皮肤站继续访问其他业务站的 `/api/uc.php`。
+发起站先验证账号并建立本站会话，再以 UCenter UID 请求 `/user/synlogin/{appId}`。从响应中选取可信 HTTPS 源的签名回调。业务站发起时优先选择皮肤站的 `/api/bs-sync`，由皮肤站继续访问语音站的 `/api/acgnai-sync` 或用户中心的 `/api/aih-uc-sync`。
 
 使用顶层导航访问回调，并带上发起站自己的相对 `return_path`。回调响应需要写入本站会话 Cookie，然后重定向回经过校验的发起站路径。皮肤站按顺序访问剩余目标并跳过已登录的发起站。只发送来源的协议、主机和端口，签名参数和会话 Cookie 不写入应用日志。
 
@@ -35,4 +45,4 @@
 2. 用同一个 UCenter 账号建立三站会话，从每站分别退出。每次确认浏览器回到发起站，刷新其他站点的受保护页面，核对都需要重新登录。每轮退出测试前重新建立三站会话。
 3. 在隔离环境覆盖非法来源、错误签名、非法回跳、超时、重放、未绑定账号及浏览器已登录其他账号的场景。
 
-部署顺序为先更新皮肤站插件和可信站点列表，再切换各业务站的回调选择。皮肤站插件以 0.1.15 为本流程的验收版本。
+协调更新皮肤站插件、两个业务站程序和 UCenter 应用接口文件名。确认三个新地址都通过通信探测，再验收浏览器会话。本文适用于皮肤站插件 0.1.17。

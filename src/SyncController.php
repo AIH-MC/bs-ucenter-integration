@@ -40,6 +40,28 @@ final class SyncController
             }
         }
 
+        if ($message['action'] === 'synlogout') {
+            if ($source === null || !$receipts->claim($code)) {
+                return $this->plain('-1', 403);
+            }
+
+            $destination = $source.$returnPath;
+            $active = $request->user('web');
+            if ($active !== null) {
+                if ($accounts->remoteId($active) === null) {
+                    return $browserSync->logout($request, $destination, $source);
+                }
+
+                event('auth.logout.before', [$active]);
+                Auth::guard('web')->logout();
+                event('auth.logout.after', [$active]);
+            }
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return $browserSync->logout($request, $destination, $source);
+        }
+
         $user = $accounts->linkedUser($message['uid']);
         if ($user === null || $user->permission === User::BANNED) {
             return $this->plain('-1', 403);

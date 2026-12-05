@@ -39,8 +39,8 @@ final class LegacyCode
 
         $action = $fields['action'] ?? null;
         $uid = $fields['uid'] ?? null;
-        if ($action === 'test') {
-            return ['action' => 'test'];
+        if ($action === 'test' || $action === 'synlogout') {
+            return ['action' => $action];
         }
         if ($action === 'synlogin' && is_string($uid) && ctype_digit($uid) && (int) $uid > 0) {
             return ['action' => 'synlogin', 'uid' => (int) $uid];

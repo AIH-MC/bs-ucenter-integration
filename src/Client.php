@@ -82,6 +82,15 @@ final class Client
         return $this->authenticatedRequest('/user/synlogin/'.$legacyAppId, ['uid' => $uid], true);
     }
 
+    public function synchronizeLogout(int $legacyAppId): string
+    {
+        if ($legacyAppId <= 0) {
+            throw new RuntimeException('UCenter synchronization requires a valid legacy application ID.');
+        }
+
+        return $this->authenticatedRequest('/user/synlogout/'.$legacyAppId, [], true);
+    }
+
     private function authenticatedRequest(string $action, array $fields, bool $allowHtml = false): array|string
     {
         $token = $this->getToken();

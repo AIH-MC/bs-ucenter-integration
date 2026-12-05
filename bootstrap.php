@@ -10,6 +10,7 @@ use Blessing\Rejection;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Routing\Events\RouteMatched;
 use Integration\UCenter\AuthController;
+use Integration\UCenter\BrowserLogout;
 use Integration\UCenter\BrowserSync;
 use Integration\UCenter\NativeLogin;
 use Integration\UCenter\Settings;
@@ -53,6 +54,13 @@ return static function (Dispatcher $events, Filter $filter, Settings $settings, 
         return $settings->registrationClosed() ? new Rejection('站内注册已关闭。') : $previous;
     }, PHP_INT_MAX);
     $events->listen(RouteMatched::class, static function (RouteMatched $event): void {
+        if (($event->request->isMethod('POST') && $event->route->uri() === 'auth/logout')
+            || ($event->request->isMethod('GET') && $event->route->uri() === '/')) {
+            if (!in_array(BrowserLogout::class, $event->route->middleware(), true)) {
+                $event->route->middleware(BrowserLogout::class);
+            }
+        }
+
         if ($event->request->isMethod('POST')
             && $event->route->uri() === 'auth/login'
             && !in_array(NativeLogin::class, $event->route->middleware(), true)) {
@@ -81,7 +89,7 @@ return static function (Dispatcher $events, Filter $filter, Settings $settings, 
             ->name('ucenter.sync.complete');
         $router->get('user/ucenter/sync/next/{token}', [BrowserSync::class, 'next'])
             ->where('token', '[a-f0-9]{32}')
-            ->middleware(['web', 'authorize'])
+            ->middleware('web')
             ->name('ucenter.sync.next');
         $router->post('admin/ucenter/settings', [SettingsController::class, 'save'])
             ->middleware(['web', 'authorize', 'role:super-admin'])

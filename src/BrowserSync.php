@@ -23,7 +23,21 @@ final class BrowserSync
         string $destination,
         ?string $source = null,
     ): Response|RedirectResponse {
-        $origins = $source === null
+        return $this->synchronize($request, $remoteId, $destination, $source);
+    }
+
+    public function logout(Request $request, string $destination, ?string $source = null): Response|RedirectResponse
+    {
+        return $this->synchronize($request, null, $destination, $source);
+    }
+
+    private function synchronize(
+        Request $request,
+        ?int $remoteId,
+        string $destination,
+        ?string $source,
+    ): Response|RedirectResponse {
+        $origins = $remoteId !== null && $source === null
             ? $this->settings->syncOrigins()
             : array_diff($this->settings->topLevelSyncOrigins(), [$source]);
         $legacyId = $this->settings->legacyAppId();
@@ -32,12 +46,13 @@ final class BrowserSync
         }
 
         try {
-            $html = $this->settings->client()->synchronizeLogin($remoteId, $legacyId);
+            $client = $this->settings->client();
+            $html = $remoteId === null ? $client->synchronizeLogout($legacyId) : $client->synchronizeLogin($remoteId, $legacyId);
             $targets = $this->syncTargets->extract($html, $origins);
         } catch (RuntimeException $error) {
             report($error);
 
-            return redirect()->to($destination)->with('ucenter_sync_warning', '已登录皮肤站，UCenter 同步暂时不可用。');
+            return redirect()->to($destination)->with('ucenter_sync_warning', '本站会话已更新，UCenter 同步暂时不可用。');
         }
 
         return $this->begin($request, $targets, $destination);
@@ -67,7 +82,7 @@ final class BrowserSync
         $request->session()->forget('ucenter.browser_sync');
 
         return $this->advance($request, [
-            'uid' => $request->user()->getAuthIdentifier(),
+            'uid' => $request->user()?->getAuthIdentifier(),
             'instance' => $this->settings->instance(),
             'expires' => time() + 55,
             'steps' => $steps,
@@ -79,9 +94,9 @@ final class BrowserSync
     public function next(Request $request, string $token): Response|RedirectResponse
     {
         $flow = $request->session()->get('ucenter.browser_sync');
-        if ($flow === null || $flow['uid'] !== $request->user()->getAuthIdentifier()
+        if ($flow === null || $flow['uid'] !== $request->user()?->getAuthIdentifier()
             || $flow['instance'] !== $this->settings->instance() || !hash_equals($flow['token'], $token)) {
-            return redirect()->route('user.home');
+            return $request->user() === null ? redirect()->to(url('/')) : redirect()->route('user.home');
         }
 
         $request->session()->forget('ucenter.browser_sync');

@@ -15,10 +15,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
-use Vectorface\Whip\Whip;
 
 final class AuthController
 {
@@ -37,29 +35,9 @@ final class AuthController
         return $this->completeLogin($request, $account);
     }
 
-    public function loginFromNativeForm(Request $request, JsonResponse $native, ?int $expectedUid = null): JsonResponse
+    public function completeNativeLogin(Request $request, array $account): JsonResponse
     {
-        try {
-            $account = $this->settings->client()->login(
-                $request->input('identification'),
-                $request->input('password'),
-                $this->clientIp($request),
-            );
-        } catch (RuntimeException $error) {
-            report($error);
-
-            return json('UCenter 暂时无法处理登录请求。', 1, (array) ($native->getData(true)['data'] ?? []));
-        }
-        if ($account['status'] <= 0 || ($expectedUid !== null && $account['status'] !== $expectedUid)) {
-            return $native;
-        }
-
-        $response = $this->completeLogin($request, $account, true);
-        $ip = (string) $this->filter->apply('client_ip', (new Whip())->getValidIpAddress());
-        Cache::forget(sha1('login_fails_'.$ip));
-        $request->session()->forget('login_fails');
-
-        return $response;
+        return $this->completeLogin($request, $account, true);
     }
 
     public function register(Request $request, Captcha $captcha): RedirectResponse|Response

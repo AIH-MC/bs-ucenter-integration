@@ -8,6 +8,12 @@ use DOMDocument;
 
 final class SyncTargets
 {
+    public const PEER_CALLBACK_PATHS = [
+        '/api/acgnai-sync',
+        '/api/aih-uc-sync',
+        '/api/discuz-sync.php',
+    ];
+
     public static function origin(string $url): ?string
     {
         $parts = parse_url($url);

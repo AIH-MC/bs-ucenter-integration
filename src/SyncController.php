@@ -99,7 +99,11 @@ final class SyncController
 
         return !str_starts_with($path, '//') && !str_contains($path, '\\')
             && !preg_match('/[\x00-\x1f\x7f]/', $path)
-            && !in_array(parse_url($path, PHP_URL_PATH), ['/api/bs-sync', '/api/acgnai-sync', '/api/aih-uc-sync'], true);
+            && !in_array(
+                parse_url($path, PHP_URL_PATH),
+                ['/api/bs-sync', ...SyncTargets::PEER_CALLBACK_PATHS],
+                true,
+            );
     }
 
     private function plain(string $body, int $status = 200): Response

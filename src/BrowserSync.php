@@ -63,7 +63,7 @@ final class BrowserSync
             $origin = SyncTargets::origin($target);
             parse_str(parse_url($target, PHP_URL_QUERY) ?? '', $parameters);
             $path = parse_url($target, PHP_URL_PATH);
-            if (in_array($path, ['/api/acgnai-sync', '/api/aih-uc-sync'], true)
+            if (in_array($path, SyncTargets::PEER_CALLBACK_PATHS, true)
                 && is_string($parameters['code'] ?? null) && $parameters['code'] !== ''
                 && is_string($parameters['time'] ?? null) && ctype_digit($parameters['time'])) {
                 $steps[$origin] ??= ['path' => $path, 'parameters' => $parameters];

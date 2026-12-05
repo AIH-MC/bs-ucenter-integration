@@ -1,0 +1,169 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Integration\UCenter;
+
+use RuntimeException;
+
+final class Client
+{
+    private string $endpoint;
+    private string $token = '';
+    private int $expiresAt = 0;
+
+    public function __construct(
+        string $url,
+        private string $appId,
+        private string $secret,
+        private ?string $caBundle = null,
+    ) {
+        $parts = parse_url($url);
+        if (!$parts || ($parts['scheme'] ?? null) !== 'https' || empty($parts['host'])
+            || isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])) {
+            throw new RuntimeException('UCenter requires an HTTPS endpoint without credentials, query or fragment.');
+        }
+        if (!ctype_digit($appId) || $secret === '') {
+            throw new RuntimeException('UCenter REST credentials are incomplete.');
+        }
+
+        $root = rtrim($url, '/');
+        $this->endpoint = (str_ends_with($root, '/api') ? $root : $root.'/api').'/?';
+    }
+
+    /** @return array{status: int, username?: string, email?: string} */
+    public function login(string $account, string $password, string $ip, bool $recordFailure = true): array
+    {
+        $response = $this->authenticatedRequest('/user/login', [
+            'username' => $account,
+            'isuid' => filter_var($account, FILTER_VALIDATE_EMAIL) === false ? 0 : 2,
+            'password' => $password,
+            'ip' => $ip,
+            'nolog' => $recordFailure ? 0 : 1,
+        ]);
+        $data = $response['data'] ?? null;
+        if (!is_array($data) || !is_numeric($data['status'] ?? null)) {
+            throw new RuntimeException('UCenter returned an invalid login response.');
+        }
+
+        $status = (int) $data['status'];
+        if ($status <= 0) {
+            return ['status' => $status];
+        }
+        if (!is_string($data['username'] ?? null) || !is_string($data['email'] ?? null)) {
+            throw new RuntimeException('UCenter returned an incomplete account.');
+        }
+
+        return ['status' => $status, 'username' => $data['username'], 'email' => $data['email']];
+    }
+
+    public function register(string $username, string $email, string $password, string $ip): int
+    {
+        $response = $this->authenticatedRequest('/user/register', [
+            'username' => $username,
+            'email' => $email,
+            'password' => $password,
+            'regip' => $ip,
+        ]);
+
+        return $response['ret'];
+    }
+
+    public function synchronizeLogin(int $uid, int $legacyAppId): string
+    {
+        if ($uid <= 0 || $legacyAppId <= 0) {
+            throw new RuntimeException('UCenter synchronization requires a valid UID and legacy application ID.');
+        }
+
+        return $this->authenticatedRequest('/user/synlogin/'.$legacyAppId, ['uid' => $uid], true);
+    }
+
+    private function authenticatedRequest(string $action, array $fields, bool $allowHtml = false): array|string
+    {
+        $response = $this->decode($this->request($action, $fields, $this->getToken()), $allowHtml);
+        if (is_array($response) && in_array($response['ret'], [-105, -106, -108], true)) {
+            $this->token = '';
+            $response = $this->decode($this->request($action, $fields, $this->getToken()), $allowHtml);
+        }
+        if (is_array($response) && ($allowHtml || $response['ret'] <= -100)) {
+            throw new RuntimeException('UCenter API error '.$response['ret'].'.');
+        }
+
+        return $response;
+    }
+
+    private function getToken(): string
+    {
+        if ($this->token !== '' && $this->expiresAt > time() + 30) {
+            return $this->token;
+        }
+
+        $response = $this->decode($this->request('/token', []));
+        if ($response['ret'] !== 0 || !is_string($response['token'] ?? null) || $response['token'] === ''
+            || !is_numeric($response['expires_in'] ?? null) || (int) $response['expires_in'] <= time()) {
+            throw new RuntimeException('UCenter rejected application authentication ('.$response['ret'].').');
+        }
+
+        $this->token = $response['token'];
+        $this->expiresAt = (int) $response['expires_in'];
+
+        return $this->token;
+    }
+
+    private function decode(string $body, bool $allowHtml = false): array|string
+    {
+        $decoded = json_decode($body, true);
+        if (is_array($decoded) && is_numeric($decoded['ret'] ?? null)) {
+            $decoded['ret'] = (int) $decoded['ret'];
+
+            return $decoded;
+        }
+        if (is_int($decoded)) {
+            return ['ret' => $decoded];
+        }
+        if ($allowHtml && ($body === '' || str_starts_with(ltrim($body), '<script '))) {
+            return $body;
+        }
+
+        throw new RuntimeException('UCenter returned an unexpected response.');
+    }
+
+    private function request(string $action, array $fields, ?string $token = null): string
+    {
+        $nonce = bin2hex(random_bytes(16));
+        $timestamp = time();
+        $headers = [
+            'Content-Type: application/x-www-form-urlencoded',
+            'appid: '.$this->appId,
+            'nonce: '.$nonce,
+            't: '.$timestamp,
+            'sign: '.base64_encode(hash('sha256', $nonce.$timestamp.$this->secret)),
+        ];
+        if ($token !== null) {
+            $headers[] = 'token: '.$token;
+        }
+
+        $handle = curl_init($this->endpoint.$action);
+        $options = [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => http_build_query($fields, '', '&', PHP_QUERY_RFC3986),
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_CONNECTTIMEOUT => 8,
+            CURLOPT_TIMEOUT => 15,
+            CURLOPT_HTTPHEADER => $headers,
+        ];
+        if ($this->caBundle !== null) {
+            $options[CURLOPT_CAINFO] = $this->caBundle;
+        }
+
+        curl_setopt_array($handle, $options);
+        $body = curl_exec($handle);
+        $httpStatus = curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+        if (!is_string($body) || $httpStatus < 200 || $httpStatus >= 300) {
+            throw new RuntimeException('UCenter request failed (HTTP '.$httpStatus.', cURL '.curl_errno($handle).').');
+        }
+
+        return $body;
+    }
+}

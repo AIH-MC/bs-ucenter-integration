@@ -1,0 +1,17 @@
+{
+  "name": "ucenter-integration",
+  "version": "0.1.0",
+  "title": "UCenter 对接",
+  "description": "通过 UCenter REST API 登录、注册和同步登录。",
+  "namespace": "Integration\\UCenter",
+  "require": {
+    "blessing-skin-server": "^6.0.2",
+    "php": "^8.1"
+  },
+  "enchants": {
+    "conflicts": {
+      "forum-integration": "*",
+      "single-player-limit": "*"
+    }
+  }
+}

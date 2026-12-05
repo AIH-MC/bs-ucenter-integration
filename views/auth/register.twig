@@ -34,7 +34,7 @@
         name="username"
         type="text"
         class="form-control{{ errors.has('username') ? ' is-invalid' : '' }}"
-        value="{{ old('username') }}"
+        value="{{ ucenter_old_input.username|default('') }}"
         placeholder="UCenter 用户名"
         autocomplete="username"
         required
@@ -52,7 +52,7 @@
         name="email"
         type="email"
         class="form-control{{ errors.has('email') ? ' is-invalid' : '' }}"
-        value="{{ old('email') }}"
+        value="{{ ucenter_old_input.email|default('') }}"
         placeholder="邮箱地址"
         autocomplete="email"
         required
@@ -106,7 +106,7 @@
           name="player_name"
           type="text"
           class="form-control{{ errors.has('player_name') ? ' is-invalid' : '' }}"
-          value="{{ old('player_name') }}"
+          value="{{ ucenter_old_input.player_name|default('') }}"
           placeholder="角色名"
           required
         >

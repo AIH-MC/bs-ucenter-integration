@@ -34,7 +34,7 @@
         name="account"
         type="text"
         class="form-control{{ errors.has('account') ? ' is-invalid' : '' }}"
-        value="{{ old('account') }}"
+        value="{{ ucenter_old_input.account|default('') }}"
         placeholder="UCenter 用户名或邮箱"
         autocomplete="username"
         required

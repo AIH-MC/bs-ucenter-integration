@@ -23,7 +23,13 @@ return static function (Dispatcher $events, Filter $filter, Settings $settings, 
     );
     $views[] = 'auth.register';
     view()->composer($views, static function ($view) use ($settings): void {
+        $oldInput = array_intersect_key(
+            session()->getOldInput(),
+            array_flip(['account', 'username', 'email', 'player_name']),
+        );
+
         $view->with([
+            'ucenter_old_input' => array_filter($oldInput, 'is_string'),
             'ucenter_registration_url' => $settings->registrationUrl(),
             'ucenter_player_name_required' => (bool) option('register_with_player_name'),
             'ucenter_recaptcha_sitekey' => (string) option('recaptcha_sitekey', ''),

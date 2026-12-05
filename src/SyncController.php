@@ -34,8 +34,9 @@ final class SyncController
         $source = null;
         if ($returnPath !== null) {
             $source = SyncTargets::origin((string) $request->headers->get('referer'));
-            if ($source === null || !in_array($source, $settings->syncOrigins(), true)
-                || !$this->validReturnPath($returnPath)) {
+            $callbacks = $settings->syncCallbacks();
+            if ($source === null || !isset($callbacks[$source])
+                || !$this->validReturnPath($returnPath, parse_url($callbacks[$source], PHP_URL_PATH))) {
                 return $this->plain('-1', 403);
             }
         }
@@ -89,21 +90,19 @@ final class SyncController
         ]);
     }
 
-    private function validReturnPath(mixed $target): bool
+    private function validReturnPath(mixed $target, string $callbackPath): bool
     {
         if (!is_string($target) || strlen($target) > 2000 || !str_starts_with($target, '/')) {
             return false;
         }
 
-        $path = rawurldecode($target);
+        $decoded = rawurldecode($target);
+        $path = parse_url($decoded, PHP_URL_PATH) ?: '';
 
-        return !str_starts_with($path, '//') && !str_contains($path, '\\')
-            && !preg_match('/[\x00-\x1f\x7f]/', $path)
-            && !in_array(
-                parse_url($path, PHP_URL_PATH),
-                ['/api/bs-sync', ...SyncTargets::PEER_CALLBACK_PATHS],
-                true,
-            );
+        return !str_starts_with($decoded, '//') && !str_contains($decoded, '\\')
+            && !preg_match('/[\x00-\x1f\x7f]/', $decoded)
+            && !preg_match('~(?:^|/)\.{1,2}(?:/|$)~', $path)
+            && $path !== $callbackPath;
     }
 
     private function plain(string $body, int $status = 200): Response

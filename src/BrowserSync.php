@@ -37,16 +37,19 @@ final class BrowserSync
         string $destination,
         ?string $source,
     ): Response|RedirectResponse {
-        $origins = array_diff($this->settings->syncOrigins(), [$source]);
+        $callbacks = $this->settings->syncCallbacks();
+        if ($source !== null) {
+            unset($callbacks[$source]);
+        }
         $legacyId = $this->settings->legacyAppId();
-        if ($legacyId <= 0 || $origins === []) {
+        if ($legacyId <= 0 || $callbacks === []) {
             return redirect()->to($destination);
         }
 
         try {
             $client = $this->settings->client();
             $html = $remoteId === null ? $client->synchronizeLogout($legacyId) : $client->synchronizeLogin($remoteId, $legacyId);
-            $targets = $this->syncTargets->extract($html, $origins);
+            $targets = $this->syncTargets->extract($html, $callbacks);
         } catch (RuntimeException $error) {
             report($error);
 
@@ -59,15 +62,10 @@ final class BrowserSync
     private function begin(Request $request, array $targets, string $destination): Response|RedirectResponse
     {
         $steps = [];
-        foreach ($targets as $target) {
-            $origin = SyncTargets::origin($target);
+        foreach ($targets as $origin => $target) {
             parse_str(parse_url($target, PHP_URL_QUERY) ?? '', $parameters);
             $path = parse_url($target, PHP_URL_PATH);
-            if (in_array($path, SyncTargets::PEER_CALLBACK_PATHS, true)
-                && is_string($parameters['code'] ?? null) && $parameters['code'] !== ''
-                && is_string($parameters['time'] ?? null) && ctype_digit($parameters['time'])) {
-                $steps[$origin] ??= ['path' => $path, 'parameters' => $parameters];
-            }
+            $steps[$origin] = ['path' => $path, 'parameters' => $parameters];
         }
 
         $request->session()->forget('ucenter.browser_sync');

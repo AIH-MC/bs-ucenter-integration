@@ -48,7 +48,21 @@ final class Settings
 
     public function syncOrigins(): array
     {
-        return $this->syncOriginList('ucenter_sync_origins');
+        return array_keys($this->syncCallbacks());
+    }
+
+    public function syncCallbacks(): array
+    {
+        $key = 'ucenter_sync_callback_urls';
+        $serialized = option($key, '[]', true);
+        if (is_file(storage_path('options.php'))) {
+            // Blessing Skin's generated options file is not refreshed when a plugin saves options.
+            $serialized = DB::table('options')->where('option_name', $key)->value('option_value') ?? $serialized;
+        }
+
+        $urls = json_decode((string) $serialized, true);
+
+        return is_array($urls) && array_is_list($urls) ? (SyncTargets::callbacks($urls) ?? []) : [];
     }
 
     public function hasRestSecret(): bool
@@ -72,18 +86,5 @@ final class Settings
             CaBundle::getSystemCaRootBundlePath(),
             Cache::store(),
         );
-    }
-
-    private function syncOriginList(string $key): array
-    {
-        $serialized = option($key, '[]', true);
-        if (is_file(storage_path('options.php'))) {
-            // Blessing Skin's generated options file is not refreshed when a plugin saves options.
-            $serialized = DB::table('options')->where('option_name', $key)->value('option_value') ?? $serialized;
-        }
-
-        $origins = json_decode((string) $serialized, true);
-
-        return is_array($origins) ? $origins : [];
     }
 }

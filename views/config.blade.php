@@ -7,7 +7,7 @@
     $settings = app(\Integration\UCenter\Settings::class);
     $registrationClosed = (string) old('registration_closed', $settings->registrationClosed() ? '1' : '0') === '1';
     $legacyAppId = old('legacy_app_id', $settings->legacyAppId() > 0 ? (string) $settings->legacyAppId() : '');
-    $syncOrigins = old('sync_origins', implode("\n", $settings->syncOrigins()));
+    $syncCallbackUrls = old('sync_callback_urls', implode("\n", array_values($settings->syncCallbacks())));
 @endphp
 
 <div class="content-wrapper">
@@ -135,16 +135,16 @@
                                 </div>
 
                                 <div class="form-group">
-                                    <label for="ucenter-sync-origins">同步登录允许站点源（每行一个 HTTPS 源）</label>
+                                    <label for="ucenter-sync-callback-urls">同步登录回调地址（每行一个完整 HTTPS URL）</label>
                                     <textarea
-                                        id="ucenter-sync-origins"
-                                        name="sync_origins"
+                                        id="ucenter-sync-callback-urls"
+                                        name="sync_callback_urls"
                                         rows="4"
-                                        class="form-control @error('sync_origins') is-invalid @enderror"
-                                        placeholder="https://bbs.example.com&#10;https://portal.example.com:8443"
-                                    >{{ $syncOrigins }}</textarea>
-                                    <small class="form-text text-muted">每行填写一个 HTTPS 站点源地址（含主机与可选端口，不含路径与查询参数），这些站点源同时用于顶层跳转同步登录。</small>
-                                    @error('sync_origins')
+                                        class="form-control @error('sync_callback_urls') is-invalid @enderror"
+                                        placeholder="https://bbs.example.com/api/uc-sync&#10;https://portal.example.com:8443/api/sync"
+                                    >{{ $syncCallbackUrls }}</textarea>
+                                    <small class="form-text text-muted">每行填写一个完整的 HTTPS 回调 URL，每个站点源（origin）最多填写一条；这些地址同时用于顶层跳转同步登录。</small>
+                                    @error('sync_callback_urls')
                                         <div class="invalid-feedback">{{ $message }}</div>
                                     @enderror
                                 </div>

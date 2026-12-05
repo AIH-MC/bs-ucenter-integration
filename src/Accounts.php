@@ -95,8 +95,8 @@ final class Accounts
 
     public function checkRegistrationAvailability(string $email, string $ip, ?string $playerName): void
     {
-        if (User::whereRaw('LOWER(email) = ?', [strtolower($email)])->exists()) {
-            throw ValidationException::withMessages(['account' => '此邮箱已在皮肤站注册。请先登录现有皮肤站账号，再绑定 UCenter。']);
+        if ($this->sameEmail($email) !== null) {
+            throw ValidationException::withMessages(['account' => '此邮箱已在皮肤站注册。请用 UCenter 账号登录，然后确认已有账号。']);
         }
         if (User::where('ip', $ip)->count() >= (int) option('regs_per_ip')) {
             throw ValidationException::withMessages(['account' => trans('auth.register.max', ['regs' => option('regs_per_ip')])]);
@@ -104,6 +104,11 @@ final class Accounts
         if ($playerName !== null && Player::where('name', $playerName)->exists()) {
             throw ValidationException::withMessages(['player_name' => trans('user.player.add.repeated')]);
         }
+    }
+
+    public function sameEmail(string $email): ?User
+    {
+        return User::whereRaw('LOWER(email) = ?', [strtolower($email)])->oldest('uid')->first();
     }
 
     private function insertBinding(int $remoteId, User $user): void

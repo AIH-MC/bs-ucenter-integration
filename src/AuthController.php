@@ -10,12 +10,15 @@ use App\Rules\Captcha;
 use App\Rules\PlayerName;
 use Blessing\Filter;
 use Blessing\Rejection;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
+use Vectorface\Whip\Whip;
 
 final class AuthController
 {
@@ -27,18 +30,36 @@ final class AuthController
     ) {
     }
 
-    public function login(Request $request): RedirectResponse|Response
+    public function login(Request $request): RedirectResponse|Response|JsonResponse
     {
         $data = $request->validate($this->loginRules());
         $account = $this->authenticate($data['account'], $data['password'], $request);
-        $user = $this->accounts->provision(
-            $account['status'],
-            $account['email'],
-            $account['username'],
-            $this->clientIp($request),
-        );
+        return $this->completeLogin($request, $account);
+    }
 
-        return $this->startSession($user, $account['status']);
+    public function loginAfterNativeFailure(Request $request, JsonResponse $native): JsonResponse
+    {
+        $ip = (string) $this->filter->apply('client_ip', (new Whip())->getValidIpAddress());
+        try {
+            $account = $this->settings->client()->login(
+                $request->input('identification'),
+                $request->input('password'),
+                $ip,
+            );
+        } catch (RuntimeException $error) {
+            report($error);
+
+            return json('UCenter 暂时无法处理登录请求。', 1, (array) ($native->getData(true)['data'] ?? []));
+        }
+        if ($account['status'] <= 0) {
+            return $native;
+        }
+
+        $response = $this->completeLogin($request, $account, true);
+        Cache::forget(sha1('login_fails_'.$ip));
+        $request->session()->forget('login_fails');
+
+        return $response;
     }
 
     public function register(Request $request, Captcha $captcha): RedirectResponse|Response
@@ -84,21 +105,76 @@ final class AuthController
 
         $user = $this->accounts->provision($uid, $data['email'], $data['username'], $ip, $playerName);
 
-        return $this->startSession($user, $uid);
+        return $this->startSession($request, $user, $uid);
     }
 
-    public function bind(Request $request): RedirectResponse
+    public function confirmPage(Request $request): RedirectResponse|Response
     {
-        $data = $request->validate($this->loginRules() + ['current_password' => ['required', 'string']]);
-        $user = $request->user();
+        if ($this->pendingLink($request) === null) {
+            return redirect()->route('auth.login');
+        }
+
+        return response()->view('Integration\\UCenter::auth.confirm-account')->header('Cache-Control', 'no-store');
+    }
+
+    public function confirmAccount(Request $request): RedirectResponse|Response|JsonResponse
+    {
+        $pending = $this->pendingLink($request);
+        if ($pending === null) {
+            return redirect()->route('auth.login');
+        }
+        $data = $request->validate(['current_password' => ['required', 'string', 'max:255']]);
+        $user = User::findOrFail($pending['user_id']);
+        abort_if($user->permission === User::BANNED || strcasecmp($user->email, $pending['email']) !== 0, 403);
         if (!$user->verifyPassword($data['current_password'])) {
             throw ValidationException::withMessages(['current_password' => trans('auth.validation.password')]);
         }
 
-        $account = $this->authenticate($data['account'], $data['password'], $request);
-        $this->accounts->bind($user, $account['status']);
+        $this->accounts->bind($user, $pending['remote_id']);
+        $request->session()->forget('ucenter.pending_link');
 
-        return redirect()->route('ucenter.bind')->with('status', 'UCenter 账号绑定成功。');
+        return $this->startSession($request, $user, $pending['remote_id'], false, $pending['remember']);
+    }
+
+    private function completeLogin(Request $request, array $account, bool $native = false): JsonResponse|RedirectResponse|Response
+    {
+        $remoteId = $account['status'];
+        $user = $this->accounts->linkedUser($remoteId);
+        if ($user === null) {
+            $existing = $this->accounts->sameEmail($account['email']);
+            if ($existing !== null) {
+                abort_if($existing->permission === User::BANNED, 403);
+                if ($this->accounts->remoteId($existing) !== null) {
+                    throw ValidationException::withMessages(['account' => '此皮肤站账号已绑定另一个 UCenter 账号。']);
+                }
+                $request->session()->regenerate();
+                $request->session()->put('ucenter.pending_link', [
+                    'instance' => $this->settings->instance(),
+                    'user_id' => $existing->uid,
+                    'remote_id' => $remoteId,
+                    'email' => $account['email'],
+                    'remember' => $native && $request->boolean('keep'),
+                    'expires' => time() + 300,
+                ]);
+
+                return $this->loginRedirect(route('ucenter.confirm'), $native);
+            }
+            $user = $this->accounts->provision($remoteId, $account['email'], $account['username'], $this->clientIp($request));
+        }
+
+        return $this->startSession($request, $user, $remoteId, $native, $native && $request->boolean('keep'));
+    }
+
+    private function pendingLink(Request $request): ?array
+    {
+        $pending = $request->session()->get('ucenter.pending_link');
+        if (!is_array($pending) || $pending['expires'] <= time() || $pending['instance'] !== $this->settings->instance()) {
+            $request->session()->forget('ucenter.pending_link');
+
+            return null;
+        }
+
+        return $pending;
     }
 
     private function authenticate(string $login, string $password, Request $request): array
@@ -132,18 +208,51 @@ final class AuthController
         }
     }
 
-    private function startSession(User $user, int $remoteId): RedirectResponse|Response
+    private function startSession(
+        Request $request,
+        User $user,
+        int $remoteId,
+        bool $native = false,
+        bool $remember = false,
+    ): JsonResponse|RedirectResponse|Response
     {
         abort_if($user->permission === User::BANNED, 403);
         event('auth.login.ready', [$user]);
-        Auth::guard('web')->login($user);
+        $request->session()->forget('ucenter.pending_link');
+        Auth::guard('web')->login($user, $remember);
         event('auth.login.succeeded', [$user]);
         event(new UserLoggedIn($user));
 
+        $destination = $request->session()->pull('last_requested_path', route('user.home'));
+        if ($native && $this->settings->legacyAppId() > 0 && $this->settings->syncOrigins() !== []) {
+            $request->session()->put('ucenter.sync_destination', $destination);
+
+            return $this->loginRedirect(route('ucenter.sync.complete'), true);
+        }
+        if ($native) {
+            return $this->loginRedirect($destination, true);
+        }
+
+        return $this->synchronize($remoteId, $destination);
+    }
+
+    public function finishNativeSync(Request $request): RedirectResponse|Response
+    {
+        $destination = $request->session()->pull('ucenter.sync_destination');
+        $remoteId = $this->accounts->remoteId($request->user());
+        if ($destination === null || $remoteId === null) {
+            return redirect()->route('user.home');
+        }
+
+        return $this->synchronize($remoteId, $destination);
+    }
+
+    private function synchronize(int $remoteId, string $destination): RedirectResponse|Response
+    {
         $origins = $this->settings->syncOrigins();
         $legacyId = $this->settings->legacyAppId();
         if ($legacyId <= 0 || $origins === []) {
-            return redirect()->route('user.home');
+            return redirect()->to($destination);
         }
 
         try {
@@ -152,13 +261,18 @@ final class AuthController
         } catch (RuntimeException $error) {
             report($error);
 
-            return redirect()->route('user.home')->with('ucenter_sync_warning', '已登录皮肤站，UCenter 同步暂时不可用。');
+            return redirect()->to($destination)->with('ucenter_sync_warning', '已登录皮肤站，UCenter 同步暂时不可用。');
         }
 
         return response()->view('Integration\\UCenter::auth.synchronize', [
             'targets' => $targets,
-            'destination' => route('user.home'),
+            'destination' => $destination,
         ], 200, ['Cache-Control' => 'no-store', 'Referrer-Policy' => 'no-referrer']);
+    }
+
+    private function loginRedirect(string $destination, bool $native): JsonResponse|RedirectResponse
+    {
+        return $native ? json(trans('auth.login.success'), 0, ['redirectTo' => $destination]) : redirect()->to($destination);
     }
 
     private function clientIp(Request $request): string

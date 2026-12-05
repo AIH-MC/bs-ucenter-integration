@@ -1,0 +1,62 @@
+{% extends 'auth.base' %}
+
+{% block title %}确认已有皮肤站账号{% endblock %}
+
+{% block content %}
+  <p class="login-box-msg">确认已有皮肤站账号归属</p>
+
+  {% if session('status') %}
+    <div class="alert alert-success" role="alert">
+      <i class="icon fas fa-check mr-1"></i>
+      {{ session('status') }}
+    </div>
+  {% endif %}
+
+  {% if session_has('msg') %}
+    <div class="alert alert-warning" role="alert">
+      <i class="icon fas fa-exclamation-triangle mr-1"></i>
+      {{ session_pull('msg') }}
+    </div>
+  {% endif %}
+
+  {% if errors.any %}
+    <div class="alert alert-warning" role="alert">
+      <i class="icon fas fa-exclamation-triangle mr-1"></i>
+      {{ errors.first }}
+    </div>
+  {% endif %}
+
+  <div class="alert alert-info mb-3" role="alert">
+    <i class="icon fas fa-info-circle mr-1"></i>
+    UCenter 身份验证已通过。只需输入您已有的皮肤站账号密码即可确认归属并完成登录，无需再次输入 UCenter 密码。
+  </div>
+
+  <form method="post" action="{{ route('ucenter.confirm.submit') }}">
+    {{ csrf_field() }}
+
+    <div class="input-group mb-3">
+      <input
+        name="current_password"
+        type="password"
+        class="form-control{{ errors.has('current_password') ? ' is-invalid' : '' }}"
+        placeholder="已有皮肤站账号密码"
+        autocomplete="current-password"
+        required
+        autofocus
+      >
+      <div class="input-group-append">
+        <div class="input-group-text">
+          <span class="fas fa-key"></span>
+        </div>
+      </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary btn-block mb-3">
+      确认并登录
+    </button>
+  </form>
+
+  <div class="text-center small">
+    <a href="{{ route('auth.login') }}">返回登录</a>
+  </div>
+{% endblock %}

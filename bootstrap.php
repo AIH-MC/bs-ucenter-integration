@@ -9,6 +9,7 @@ use Blessing\Filter;
 use Blessing\Rejection;
 use Illuminate\Contracts\Events\Dispatcher;
 use Integration\UCenter\AuthController;
+use Integration\UCenter\NativeLogin;
 use Integration\UCenter\Settings;
 use Integration\UCenter\SettingsController;
 use Integration\UCenter\SinglePlayer;
@@ -19,7 +20,7 @@ return static function (Dispatcher $events, Filter $filter, Settings $settings, 
     $namespace = 'Integration\\UCenter::';
     $views = array_map(
         static fn (string $view): string => $namespace.'auth.'.$view,
-        ['login', 'register', 'bind', 'external-register', 'external-registration'],
+        ['login', 'register', 'external-register', 'external-registration'],
     );
     $views[] = 'auth.register';
     view()->composer($views, static function ($view) use ($settings): void {
@@ -56,14 +57,6 @@ return static function (Dispatcher $events, Filter $filter, Settings $settings, 
     $filter->add('can_register', static function ($previous) use ($settings) {
         return $settings->registrationClosed() ? new Rejection('站内注册已关闭。') : $previous;
     }, PHP_INT_MAX);
-    $filter->add('side_menu', static function (array $items, string $type) use ($settings): array {
-        if ($type === 'user' && $settings->hasRestSecret()) {
-            $items[] = ['title' => '绑定 UCenter 账号', 'link' => 'user/ucenter/bind', 'icon' => 'fa-link'];
-        }
-
-        return $items;
-    });
-
     $events->listen(ConfigureRoutes::class, static function (ConfigureRoutes $event) use ($namespace): void {
         $router = $event->router;
         $routes = $router->getRoutes();
@@ -71,6 +64,7 @@ return static function (Dispatcher $events, Filter $filter, Settings $settings, 
         foreach (['user.player.add', 'admin.players.owner'] as $name) {
             $routes->getByName($name)?->middleware(SinglePlayer::class);
         }
+        $routes->getByName('auth.handle.login')?->middleware(NativeLogin::class);
 
         $router->group(['prefix' => 'auth/ucenter', 'as' => 'ucenter.', 'middleware' => ['web', 'guest']], static function () use ($router, $namespace): void {
             $router->view('login', $namespace.'auth.login')->name('login');
@@ -79,11 +73,12 @@ return static function (Dispatcher $events, Filter $filter, Settings $settings, 
                 return view($namespace.($settings->registrationClosed() ? 'auth.external-register' : 'auth.register'));
             })->name('register');
             $router->post('register', [AuthController::class, 'register'])->middleware('throttle:6,1')->name('register.submit');
+            $router->get('confirm-account', [AuthController::class, 'confirmPage'])->name('confirm');
+            $router->post('confirm-account', [AuthController::class, 'confirmAccount'])->middleware('throttle:6,1')->name('confirm.submit');
         });
-        $router->group(['prefix' => 'user/ucenter', 'as' => 'ucenter.', 'middleware' => ['web', 'authorize']], static function () use ($router, $namespace): void {
-            $router->view('bind', $namespace.'auth.bind')->name('bind');
-            $router->post('bind', [AuthController::class, 'bind'])->middleware('throttle:6,1')->name('bind.submit');
-        });
+        $router->get('user/ucenter/sync', [AuthController::class, 'finishNativeSync'])
+            ->middleware(['web', 'authorize'])
+            ->name('ucenter.sync.complete');
         $router->post('admin/ucenter/settings', [SettingsController::class, 'save'])
             ->middleware(['web', 'authorize', 'role:super-admin'])
             ->name('ucenter.settings.save');

@@ -112,6 +112,7 @@ final class BrowserSync
         $flow['token'] = bin2hex(random_bytes(16));
         $request->session()->put('ucenter.browser_sync', $flow);
         $parameters['return_path'] = route('ucenter.sync.next', ['token' => $flow['token']], false);
+        $parameters['_ucenter_direct'] = '1';
 
         return response()->view('Integration\\UCenter::auth.sync-hop', [
             'target' => $origin.$path.'?'.http_build_query($parameters, '', '&', PHP_QUERY_RFC3986),

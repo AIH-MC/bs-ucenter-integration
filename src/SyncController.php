@@ -66,11 +66,11 @@ final class SyncController
 
         $user = $accounts->linkedUser($message['uid']);
         if ($user === null || $user->permission === User::BANNED) {
-            return $this->plain('-1', 403);
+            return $this->skipOrReject($source, $returnPath, $direct, 403);
         }
         $active = $request->user('web');
         if ($active !== null && $active->uid !== $user->uid) {
-            return $this->plain('-1', 409);
+            return $this->skipOrReject($source, $returnPath, $direct, 409);
         }
         if (!$receipts->claim($code)) {
             return $this->plain('-1', 403);
@@ -107,6 +107,15 @@ final class SyncController
             && !preg_match('/[\x00-\x1f\x7f]/', $decoded)
             && !preg_match('~(?:^|/)\.{1,2}(?:/|$)~', $path)
             && $path !== $callbackPath;
+    }
+
+    private function skipOrReject(?string $source, mixed $path, bool $direct, int $status): RedirectResponse|Response
+    {
+        if ($direct && $source !== null && is_string($path)
+            && preg_match('~^/(?:api/ucenter-sync-next\?flow=[a-f0-9]{32,48}|user/ucenter/sync/next/[a-f0-9]{32}|api/discuz-sync-next\.php)$~D', $path)) {
+            return redirect()->away($source.$path, 303, ['Cache-Control' => 'no-store', 'Referrer-Policy' => 'no-referrer']);
+        }
+        return $this->plain('-1', $status);
     }
 
     private function plain(string $body, int $status = 200): Response

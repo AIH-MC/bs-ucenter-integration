@@ -34,7 +34,7 @@
 
 ## 传统应用通信与同步登录
 
-新增业务站参考 [UCenter 同步登录接入参考](docs/sync-integration.md)。
+新增业务站参考 [UCenter 同步登录与登出接入参考](docs/sync-integration.md)。
 
 1. 在 UCenter「应用管理」新增一个传统应用。应用 URL 填皮肤站对外 HTTPS 地址，接口文件名填 `ucenter-sync`，开启「同步登录」。UCenter 会访问皮肤站的 `/api/ucenter-sync`。
 2. 将该传统应用的 ID 和通信密钥填入插件的「传统应用 ID」和「通信密钥」。这两个字段对应 UCenter「应用管理」记录。

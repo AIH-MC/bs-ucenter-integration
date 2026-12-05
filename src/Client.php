@@ -4,19 +4,22 @@ declare(strict_types=1);
 
 namespace Integration\UCenter;
 
+use Illuminate\Cache\Repository;
+use Illuminate\Contracts\Cache\LockProvider;
 use RuntimeException;
 
 final class Client
 {
     private string $endpoint;
-    private string $token = '';
-    private int $expiresAt = 0;
+    private string $tokenKey;
+    private ?array $token = null;
 
     public function __construct(
         string $url,
         private string $appId,
         private string $secret,
         private ?string $caBundle = null,
+        private ?Repository $cache = null,
     ) {
         $parts = parse_url($url);
         if (!$parts || ($parts['scheme'] ?? null) !== 'https' || empty($parts['host'])
@@ -29,6 +32,7 @@ final class Client
 
         $root = rtrim($url, '/');
         $this->endpoint = (str_ends_with($root, '/api') ? $root : $root.'/api').'/?';
+        $this->tokenKey = 'ucenter:rest:'.hash('sha256', $this->endpoint."\0".$appId."\0".$secret);
     }
 
     /** @return array{status: int, username?: string, email?: string} */
@@ -80,10 +84,10 @@ final class Client
 
     private function authenticatedRequest(string $action, array $fields, bool $allowHtml = false): array|string
     {
-        $response = $this->decode($this->request($action, $fields, $this->getToken()), $allowHtml);
+        $token = $this->getToken();
+        $response = $this->decode($this->request($action, $fields, $token), $allowHtml);
         if (is_array($response) && in_array($response['ret'], [-105, -106, -108], true)) {
-            $this->token = '';
-            $response = $this->decode($this->request($action, $fields, $this->getToken()), $allowHtml);
+            $response = $this->decode($this->request($action, $fields, $this->getToken($token)), $allowHtml);
         }
         if (is_array($response) && ($allowHtml || $response['ret'] <= -100)) {
             throw new RuntimeException('UCenter API error '.$response['ret'].'.');
@@ -92,22 +96,46 @@ final class Client
         return $response;
     }
 
-    private function getToken(): string
+    private function getToken(?string $rejected = null): string
     {
-        if ($this->token !== '' && $this->expiresAt > time() + 30) {
-            return $this->token;
+        if ($this->usableToken($this->token, $rejected)) {
+            return $this->token['token'];
         }
 
+        $store = $this->cache?->getStore();
+        if ($store instanceof LockProvider) {
+            $this->token = $store->lock($this->tokenKey.':lock', 20)->block(7, function () use ($rejected): array {
+                $cached = $this->cache->get($this->tokenKey);
+                if ($this->usableToken($cached, $rejected)) {
+                    return $cached;
+                }
+                $created = $this->issueToken();
+                $this->cache->put($this->tokenKey, $created, max(1, $created['expires_in'] - time()));
+
+                return $created;
+            });
+        } else {
+            $this->token = $this->issueToken();
+        }
+
+        return $this->token['token'];
+    }
+
+    private function issueToken(): array
+    {
         $response = $this->decode($this->request('/token', []));
         if ($response['ret'] !== 0 || !is_string($response['token'] ?? null) || $response['token'] === ''
             || !is_numeric($response['expires_in'] ?? null) || (int) $response['expires_in'] <= time()) {
             throw new RuntimeException('UCenter rejected application authentication ('.$response['ret'].').');
         }
 
-        $this->token = $response['token'];
-        $this->expiresAt = (int) $response['expires_in'];
+        return ['token' => $response['token'], 'expires_in' => (int) $response['expires_in']];
+    }
 
-        return $this->token;
+    private function usableToken(mixed $entry, ?string $rejected): bool
+    {
+        return is_array($entry) && is_string($entry['token'] ?? null)
+            && $entry['token'] !== $rejected && ($entry['expires_in'] ?? 0) > time() + 30;
     }
 
     private function decode(string $body, bool $allowHtml = false): array|string

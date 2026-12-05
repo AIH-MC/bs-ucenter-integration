@@ -11,7 +11,8 @@
   "enchants": {
     "conflicts": {
       "forum-integration": "*",
-      "single-player-limit": "*"
+      "single-player-limit": "*",
+      "disable-registration": "*"
     }
   }
 }

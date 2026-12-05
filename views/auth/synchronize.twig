@@ -1,0 +1,68 @@
+{% extends 'auth.base' %}
+
+{% block title %}同步登录状态{% endblock %}
+
+{% block content %}
+  <div class="text-center py-2">
+    <p class="mb-2 font-weight-bold">正在同步 UCenter 登录状态…</p>
+    <p class="text-muted small mb-3">同步完成后将自动跳转至皮肤站，如未自动跳转请点击下方按钮。</p>
+    <a id="ucenter-sync-continue" href="{{ destination }}" class="btn btn-primary btn-block">
+      继续前往皮肤站
+    </a>
+  </div>
+
+  {% for target in targets %}
+    <iframe
+      src="{{ target }}"
+      sandbox="allow-same-origin"
+      referrerpolicy="no-referrer"
+      loading="eager"
+      aria-hidden="true"
+      tabindex="-1"
+      hidden
+      data-ucenter-sync-frame
+    ></iframe>
+  {% endfor %}
+{% endblock %}
+
+{% block before_foot %}
+  <script>
+    (function () {
+      var link = document.getElementById('ucenter-sync-continue');
+      var destination = link ? link.href : '';
+      if (!destination) {
+        return;
+      }
+
+      var redirected = false;
+      function finish() {
+        if (redirected) {
+          return;
+        }
+        redirected = true;
+        window.location.replace(destination);
+      }
+
+      var frames = document.querySelectorAll('iframe[data-ucenter-sync-frame]');
+      var remaining = frames.length;
+      if (remaining === 0) {
+        window.setTimeout(finish, 150);
+        return;
+      }
+
+      function onDone() {
+        remaining -= 1;
+        if (remaining <= 0) {
+          finish();
+        }
+      }
+
+      for (var i = 0; i < frames.length; i += 1) {
+        frames[i].addEventListener('load', onDone, { once: true });
+        frames[i].addEventListener('error', onDone, { once: true });
+      }
+
+      window.setTimeout(finish, 2500);
+    })();
+  </script>
+{% endblock %}

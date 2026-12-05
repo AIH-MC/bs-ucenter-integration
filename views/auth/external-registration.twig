@@ -1,0 +1,21 @@
+<div class="alert alert-info mb-3">
+  <i class="icon fas fa-info-circle mr-1"></i>
+  站内注册已关闭，请前往外部站点注册 UCenter 账号后再登录。
+</div>
+
+{% if ucenter_registration_url %}
+  <a
+    href="{{ ucenter_registration_url }}"
+    class="btn btn-primary btn-block mb-3"
+    target="_blank"
+    rel="noopener noreferrer"
+  >
+    <i class="fas fa-external-link-alt mr-1"></i>
+    前往外部注册
+  </a>
+{% endif %}
+
+<div class="d-flex justify-content-between small">
+  <a href="{{ route('ucenter.login') }}">使用 UCenter 登录</a>
+  <a href="{{ url('auth/login') }}">返回站内登录</a>
+</div>

@@ -1,0 +1,44 @@
+{% extends 'auth.base' %}
+
+{% block title %}外部注册{% endblock %}
+
+{% block content %}
+  <p class="login-box-msg">站内注册已关闭</p>
+
+  {% if session('status') %}
+    <div class="alert alert-success" role="alert">
+      <i class="icon fas fa-check mr-1"></i>
+      {{ session('status') }}
+    </div>
+  {% endif %}
+
+  {% if errors.any %}
+    <div class="alert alert-warning" role="alert">
+      <i class="icon fas fa-exclamation-triangle mr-1"></i>
+      {{ errors.first }}
+    </div>
+  {% endif %}
+
+  <div class="alert alert-info mb-3" role="alert">
+    <i class="icon fas fa-info-circle mr-1"></i>
+    当前站点已关闭站内注册，请先在外部站点完成 UCenter 账号注册后再返回登录。
+  </div>
+
+  {% if ucenter_registration_url %}
+    <a
+      href="{{ ucenter_registration_url }}"
+      class="btn btn-primary btn-block mb-3"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      <i class="fas fa-external-link-alt mr-1"></i>
+      前往外部注册
+    </a>
+  {% endif %}
+
+  <div class="d-flex justify-content-between flex-wrap small">
+    <a href="{{ route('ucenter.login') }}">使用 UCenter 登录</a>
+    <a href="{{ route('ucenter.bind') }}">绑定已有账号</a>
+    <a href="{{ url('auth/login') }}">站内登录</a>
+  </div>
+{% endblock %}

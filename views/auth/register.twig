@@ -1,0 +1,254 @@
+{% extends 'auth.base' %}
+
+{% block title %}UCenter 注册{% endblock %}
+
+{% block content %}
+  <p class="login-box-msg">注册 UCenter 账号</p>
+
+  {% if session('status') %}
+    <div class="alert alert-success" role="alert">
+      <i class="icon fas fa-check mr-1"></i>
+      {{ session('status') }}
+    </div>
+  {% endif %}
+
+  {% if session_has('msg') %}
+    <div class="alert alert-warning" role="alert">
+      <i class="icon fas fa-exclamation-triangle mr-1"></i>
+      {{ session_pull('msg') }}
+    </div>
+  {% endif %}
+
+  {% if errors.any %}
+    <div class="alert alert-warning" role="alert">
+      <i class="icon fas fa-exclamation-triangle mr-1"></i>
+      {{ errors.first }}
+    </div>
+  {% endif %}
+
+  <form method="post" id="ucenter-register-form" action="{{ route('ucenter.register.submit') }}">
+    {{ csrf_field() }}
+
+    <div class="input-group mb-3">
+      <input
+        name="username"
+        type="text"
+        class="form-control{{ errors.has('username') ? ' is-invalid' : '' }}"
+        value="{{ old('username') }}"
+        placeholder="UCenter 用户名"
+        autocomplete="username"
+        required
+        autofocus
+      >
+      <div class="input-group-append">
+        <div class="input-group-text">
+          <span class="fas fa-user"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="input-group mb-3">
+      <input
+        name="email"
+        type="email"
+        class="form-control{{ errors.has('email') ? ' is-invalid' : '' }}"
+        value="{{ old('email') }}"
+        placeholder="邮箱地址"
+        autocomplete="email"
+        required
+      >
+      <div class="input-group-append">
+        <div class="input-group-text">
+          <span class="fas fa-envelope"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="input-group mb-3">
+      <input
+        name="password"
+        type="password"
+        class="form-control{{ errors.has('password') ? ' is-invalid' : '' }}"
+        placeholder="密码（8-32 位）"
+        autocomplete="new-password"
+        minlength="8"
+        maxlength="32"
+        required
+      >
+      <div class="input-group-append">
+        <div class="input-group-text">
+          <span class="fas fa-lock"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="input-group mb-3">
+      <input
+        name="password_confirmation"
+        type="password"
+        class="form-control{{ errors.has('password_confirmation') ? ' is-invalid' : '' }}"
+        placeholder="确认密码"
+        autocomplete="new-password"
+        minlength="8"
+        maxlength="32"
+        required
+      >
+      <div class="input-group-append">
+        <div class="input-group-text">
+          <span class="fas fa-lock"></span>
+        </div>
+      </div>
+    </div>
+
+    {% if ucenter_player_name_required %}
+      <div class="input-group mb-3">
+        <input
+          name="player_name"
+          type="text"
+          class="form-control{{ errors.has('player_name') ? ' is-invalid' : '' }}"
+          value="{{ old('player_name') }}"
+          placeholder="角色名"
+          required
+        >
+        <div class="input-group-append">
+          <div class="input-group-text">
+            <span class="fas fa-gamepad"></span>
+          </div>
+        </div>
+      </div>
+    {% endif %}
+
+    {% if ucenter_recaptcha_sitekey %}
+      <div class="mb-3">
+        <input type="hidden" name="captcha" id="ucenter-recaptcha-token" value="">
+        <div
+          class="g-recaptcha"
+          data-sitekey="{{ ucenter_recaptcha_sitekey }}"
+          data-callback="ucenterRecaptchaSolved"
+          data-expired-callback="ucenterRecaptchaExpired"
+          {% if ucenter_recaptcha_invisible %}data-size="invisible"{% endif %}
+        ></div>
+      </div>
+    {% else %}
+      <div class="d-flex align-items-center mb-3">
+        <div class="input-group mr-2">
+          <input
+            name="captcha"
+            type="text"
+            class="form-control{{ errors.has('captcha') ? ' is-invalid' : '' }}"
+            placeholder="验证码"
+            autocomplete="off"
+            required
+          >
+        </div>
+        <img
+          id="ucenter-captcha-img"
+          src="{{ route('auth.captcha') }}"
+          data-src="{{ route('auth.captcha') }}"
+          alt="验证码"
+          title="点击刷新验证码"
+          class="rounded border"
+          style="height: 38px; cursor: pointer;"
+        >
+      </div>
+    {% endif %}
+
+    <button type="submit" class="btn btn-primary btn-block mb-3">
+      注册
+    </button>
+  </form>
+
+  {% if ucenter_registration_url %}
+    <a
+      href="{{ ucenter_registration_url }}"
+      class="btn btn-outline-secondary btn-block btn-sm mb-3"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      <i class="fas fa-external-link-alt mr-1"></i>
+      前往外部注册
+    </a>
+  {% endif %}
+
+  <div class="d-flex justify-content-between flex-wrap small">
+    <a href="{{ route('ucenter.login') }}">已有 UCenter 账号？去登录</a>
+    <a href="{{ route('ucenter.bind') }}">绑定已有账号</a>
+  </div>
+{% endblock %}
+
+{% block before_foot %}
+  {% if ucenter_recaptcha_sitekey %}
+    <script src="https://www.recaptcha.net/recaptcha/api.js" async defer></script>
+    <script>
+      (function () {
+        var tokenInput = document.getElementById('ucenter-recaptcha-token');
+        var form = document.getElementById('ucenter-register-form');
+        var isInvisible = {{ ucenter_recaptcha_invisible ? 'true' : 'false' }};
+        var pendingSubmit = false;
+        var isSubmitting = false;
+
+        window.ucenterRecaptchaSolved = function (token) {
+          if (tokenInput) {
+            tokenInput.value = token || '';
+          }
+          if (isInvisible && pendingSubmit && form && !isSubmitting) {
+            pendingSubmit = false;
+            isSubmitting = true;
+            form.submit();
+          }
+        };
+
+        window.ucenterRecaptchaExpired = function () {
+          pendingSubmit = false;
+          isSubmitting = false;
+          if (tokenInput) {
+            tokenInput.value = '';
+          }
+        };
+
+        if (form) {
+          form.addEventListener('submit', function (event) {
+            if (isSubmitting) {
+              return;
+            }
+            var responseField = form.querySelector('textarea[name="g-recaptcha-response"]');
+            if (tokenInput && responseField && responseField.value) {
+              tokenInput.value = responseField.value;
+            }
+            if (
+              isInvisible &&
+              tokenInput &&
+              !tokenInput.value &&
+              window.grecaptcha &&
+              typeof window.grecaptcha.execute === 'function'
+            ) {
+              event.preventDefault();
+              if (pendingSubmit) {
+                return;
+              }
+              pendingSubmit = true;
+              try {
+                window.grecaptcha.execute();
+              } catch (e) {
+                pendingSubmit = false;
+              }
+            }
+          });
+        }
+      })();
+    </script>
+  {% else %}
+    <script>
+      (function () {
+        var img = document.getElementById('ucenter-captcha-img');
+        if (!img) {
+          return;
+        }
+        img.addEventListener('click', function () {
+          var base = img.getAttribute('data-src') || img.src.split('?')[0];
+          img.src = base + (base.indexOf('?') === -1 ? '?' : '&') + 't=' + Date.now();
+        });
+      })();
+    </script>
+  {% endif %}
+{% endblock %}

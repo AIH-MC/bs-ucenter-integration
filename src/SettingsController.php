@@ -28,6 +28,7 @@ final class SettingsController
             'registration_closed' => ['required', 'boolean'],
             'registration_url' => ['nullable', 'required_if:registration_closed,1', 'url:https', 'max:255'],
             'sync_origins' => ['nullable', 'string', 'max:2000'],
+            'top_level_sync_origins' => ['nullable', 'string', 'max:2000'],
         ]);
 
         $parts = parse_url($data['url']);
@@ -37,15 +38,10 @@ final class SettingsController
             }
         }
 
-        $origins = [];
-        foreach (preg_split('/\R/', $data['sync_origins'] ?? '', -1, PREG_SPLIT_NO_EMPTY) as $value) {
-            $value = trim($value);
-            $origin = SyncTargets::origin($value);
-            if ($origin === null || !in_array(parse_url($value, PHP_URL_PATH), [null, '/'], true)
-                || parse_url($value, PHP_URL_QUERY) !== null) {
-                throw ValidationException::withMessages(['sync_origins' => '每行填写一个 HTTPS 站点源地址，包含主机和可选端口。']);
-            }
-            $origins[] = $origin;
+        $origins = $this->parseOrigins($data, 'sync_origins');
+        $topLevelOrigins = $this->parseOrigins($data, 'top_level_sync_origins');
+        if (array_diff($topLevelOrigins, $origins) !== []) {
+            throw ValidationException::withMessages(['top_level_sync_origins' => '顶层跳转站点必须已列入同步登录允许站点。']);
         }
 
         $options = [
@@ -54,7 +50,8 @@ final class SettingsController
             'ucenter_legacy_app_id' => (string) ($data['legacy_app_id'] ?? ''),
             'ucenter_registration_closed' => $data['registration_closed'] ? '1' : '0',
             'ucenter_registration_url' => (string) ($data['registration_url'] ?? ''),
-            'ucenter_sync_origins' => json_encode(array_values(array_unique($origins)), JSON_THROW_ON_ERROR),
+            'ucenter_sync_origins' => json_encode($origins, JSON_THROW_ON_ERROR),
+            'ucenter_top_level_sync_origins' => json_encode($topLevelOrigins, JSON_THROW_ON_ERROR),
         ];
         foreach (['rest_secret', 'legacy_key'] as $name) {
             if (!empty($secrets[$name])) {
@@ -64,5 +61,25 @@ final class SettingsController
         option($options);
 
         return back()->with('status', 'UCenter 设置已保存。');
+    }
+
+    private function parseOrigins(array $data, string $field): array
+    {
+        $origins = [];
+        foreach (preg_split('/\R/', $data[$field] ?? '', -1, PREG_SPLIT_NO_EMPTY) as $value) {
+            $value = trim($value);
+            if ($value === '') {
+                continue;
+            }
+
+            $origin = SyncTargets::origin($value);
+            if ($origin === null || !in_array(parse_url($value, PHP_URL_PATH), [null, '/'], true)
+                || parse_url($value, PHP_URL_QUERY) !== null) {
+                throw ValidationException::withMessages([$field => '每行填写一个 HTTPS 站点源地址，包含主机和可选端口。']);
+            }
+            $origins[$origin] = $origin;
+        }
+
+        return array_values($origins);
     }
 }

@@ -1,0 +1,93 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Integration\UCenter;
+
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+
+final class BrowserSync
+{
+    public function __construct(private Settings $settings)
+    {
+    }
+
+    public function begin(Request $request, array $targets, string $destination): Response|RedirectResponse
+    {
+        $topLevel = $this->settings->topLevelSyncOrigins();
+        $steps = [];
+        $iframes = [];
+        foreach ($targets as $target) {
+            $origin = SyncTargets::origin($target);
+            if (!in_array($origin, $topLevel, true)) {
+                $iframes[] = $target;
+
+                continue;
+            }
+
+            parse_str(parse_url($target, PHP_URL_QUERY) ?? '', $parameters);
+            if (parse_url($target, PHP_URL_PATH) === '/api/uc.php'
+                && is_string($parameters['code'] ?? null) && $parameters['code'] !== ''
+                && is_string($parameters['time'] ?? null) && ctype_digit($parameters['time'])) {
+                $steps[$origin] ??= $parameters;
+            }
+        }
+
+        $request->session()->forget('ucenter.browser_sync');
+
+        return $this->advance($request, [
+            'uid' => $request->user()->getAuthIdentifier(),
+            'instance' => $this->settings->instance(),
+            'expires' => time() + 55,
+            'steps' => $steps,
+            'iframes' => $iframes,
+            'destination' => $destination,
+        ]);
+    }
+
+    public function next(Request $request, string $token): Response|RedirectResponse
+    {
+        $flow = $request->session()->get('ucenter.browser_sync');
+        if ($flow === null || $flow['uid'] !== $request->user()->getAuthIdentifier()
+            || $flow['instance'] !== $this->settings->instance() || !hash_equals($flow['token'], $token)) {
+            return redirect()->route('user.home');
+        }
+
+        $request->session()->forget('ucenter.browser_sync');
+        if ($flow['expires'] <= time()) {
+            return redirect()->to($flow['destination']);
+        }
+
+        return $this->advance($request, $flow);
+    }
+
+    private function advance(Request $request, array $flow): Response|RedirectResponse
+    {
+        $origin = array_key_first($flow['steps']);
+        if ($origin === null) {
+            if ($flow['iframes'] === []) {
+                return redirect()->to($flow['destination']);
+            }
+
+            return response()->view('Integration\\UCenter::auth.synchronize', [
+                'targets' => $flow['iframes'],
+                'destination' => $flow['destination'],
+            ], 200, ['Cache-Control' => 'no-store', 'Referrer-Policy' => 'no-referrer']);
+        }
+
+        $parameters = $flow['steps'][$origin];
+        unset($flow['steps'][$origin]);
+        $flow['token'] = bin2hex(random_bytes(16));
+        $request->session()->put('ucenter.browser_sync', $flow);
+        $parameters['return_path'] = route('ucenter.sync.next', ['token' => $flow['token']], false);
+
+        return response()->view('Integration\\UCenter::auth.sync-hop', [
+            'target' => $origin.'/api/uc.php?'.http_build_query($parameters, '', '&', PHP_QUERY_RFC3986),
+            'origin' => $origin,
+            'destination' => $flow['destination'],
+            'step_token' => $flow['token'],
+        ], 200, ['Cache-Control' => 'no-store', 'Referrer-Policy' => 'origin']);
+    }
+}

@@ -8,6 +8,7 @@
     $registrationClosed = (string) old('registration_closed', $settings->registrationClosed() ? '1' : '0') === '1';
     $legacyAppId = old('legacy_app_id', $settings->legacyAppId() > 0 ? (string) $settings->legacyAppId() : '');
     $syncOrigins = old('sync_origins', implode("\n", $settings->syncOrigins()));
+    $topLevelSyncOrigins = old('top_level_sync_origins', implode("\n", $settings->topLevelSyncOrigins()));
 @endphp
 
 <div class="content-wrapper">
@@ -169,6 +170,21 @@
                                     >{{ $syncOrigins }}</textarea>
                                     <small class="form-text text-muted">每行填写一个 HTTPS 站点源地址（含主机与可选端口，不含路径与查询参数）。</small>
                                     @error('sync_origins')
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="ucenter-top-level-sync-origins">顶层跳转站点（每行一个 HTTPS 源）</label>
+                                    <textarea
+                                        id="ucenter-top-level-sync-origins"
+                                        name="top_level_sync_origins"
+                                        rows="4"
+                                        class="form-control @error('top_level_sync_origins') is-invalid @enderror"
+                                        placeholder="https://bbs.example.com"
+                                    >{{ $topLevelSyncOrigins }}</textarea>
+                                    <small class="form-text text-muted">每行填写一个 HTTPS 站点源地址，必须位于上方允许列表中且支持 <code>return_path</code>，用于需要顶层跳转登录以写入 Cookie 的站点。</small>
+                                    @error('top_level_sync_origins')
                                         <div class="invalid-feedback">{{ $message }}</div>
                                     @enderror
                                 </div>

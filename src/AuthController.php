@@ -27,6 +27,7 @@ final class AuthController
         private Accounts $accounts,
         private Filter $filter,
         private SyncTargets $syncTargets,
+        private BrowserSync $browserSync,
     ) {
     }
 
@@ -250,7 +251,7 @@ final class AuthController
             return $this->loginRedirect($destination, true);
         }
 
-        return $this->synchronize($remoteId, $destination);
+        return $this->synchronize($request, $remoteId, $destination);
     }
 
     public function finishNativeSync(Request $request): RedirectResponse|Response
@@ -261,10 +262,10 @@ final class AuthController
             return redirect()->route('user.home');
         }
 
-        return $this->synchronize($remoteId, $destination);
+        return $this->synchronize($request, $remoteId, $destination);
     }
 
-    private function synchronize(int $remoteId, string $destination): RedirectResponse|Response
+    private function synchronize(Request $request, int $remoteId, string $destination): RedirectResponse|Response
     {
         $origins = $this->settings->syncOrigins();
         $legacyId = $this->settings->legacyAppId();
@@ -281,10 +282,7 @@ final class AuthController
             return redirect()->to($destination)->with('ucenter_sync_warning', '已登录皮肤站，UCenter 同步暂时不可用。');
         }
 
-        return response()->view('Integration\\UCenter::auth.synchronize', [
-            'targets' => $targets,
-            'destination' => $destination,
-        ], 200, ['Cache-Control' => 'no-store', 'Referrer-Policy' => 'no-referrer']);
+        return $this->browserSync->begin($request, $targets, $destination);
     }
 
     private function loginRedirect(string $destination, bool $native): JsonResponse|RedirectResponse

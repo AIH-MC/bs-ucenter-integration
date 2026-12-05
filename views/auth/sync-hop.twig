@@ -1,0 +1,73 @@
+{% extends 'auth.base' %}
+
+{% block title %}同步登录状态{% endblock %}
+
+{% block content %}
+  <div
+    id="ucenter-sync-hop"
+    class="text-center py-2"
+    data-ucenter-sync-hop
+    data-ucenter-sync-hop-origin="{{ origin }}"
+    data-ucenter-sync-hop-token="{{ step_token }}"
+  >
+    <p id="ucenter-sync-hop-status" class="mb-2 font-weight-bold" data-ucenter-sync-hop-status>
+      正在前往 {{ origin }} 完成同步登录…
+    </p>
+    <p class="text-muted small mb-3">
+      页面将自动跳转，如未自动跳转或从上一页返回，请手动选择以下操作。
+    </p>
+    <a
+      id="ucenter-sync-hop-continue"
+      href="{{ target }}"
+      referrerpolicy="origin"
+      class="btn btn-primary btn-block mb-2"
+      data-ucenter-sync-hop-target
+    >
+      继续前往 {{ origin }}
+    </a>
+    <a
+      id="ucenter-sync-hop-return"
+      href="{{ destination }}"
+      class="btn btn-outline-secondary btn-block"
+      data-ucenter-sync-hop-destination
+    >
+      返回皮肤站
+    </a>
+  </div>
+{% endblock %}
+
+{% block before_foot %}
+  <script>
+    (function () {
+      var hopElement = document.getElementById('ucenter-sync-hop');
+      var stepToken = hopElement ? (hopElement.getAttribute('data-ucenter-sync-hop-token') || '').trim() : '';
+      var continueLink = document.getElementById('ucenter-sync-hop-continue');
+      var targetHref = continueLink ? continueLink.href : '';
+      if (!stepToken || !targetHref) {
+        return;
+      }
+
+      var storageKey = 'ucenter_sync_hop_attempted:' + stepToken;
+      var alreadyAttempted = false;
+
+      try {
+        alreadyAttempted = window.sessionStorage.getItem(storageKey) === '1';
+      } catch (e) {
+        alreadyAttempted = false;
+      }
+
+      if (alreadyAttempted) {
+        return;
+      }
+
+      try {
+        window.sessionStorage.setItem(storageKey, '1');
+      } catch (e) {
+        // Ignore storage errors and proceed with signed top-level navigation.
+      }
+
+      // Signed top-level navigation is required so the target site can set its login cookie.
+      window.location.assign(targetHref);
+    })();
+  </script>
+{% endblock %}

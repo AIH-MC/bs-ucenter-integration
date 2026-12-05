@@ -10,6 +10,7 @@ use Blessing\Rejection;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Routing\Events\RouteMatched;
 use Integration\UCenter\AuthController;
+use Integration\UCenter\BrowserSync;
 use Integration\UCenter\NativeLogin;
 use Integration\UCenter\Settings;
 use Integration\UCenter\SettingsController;
@@ -78,6 +79,10 @@ return static function (Dispatcher $events, Filter $filter, Settings $settings, 
         $router->get('user/ucenter/sync', [AuthController::class, 'finishNativeSync'])
             ->middleware(['web', 'authorize'])
             ->name('ucenter.sync.complete');
+        $router->get('user/ucenter/sync/next/{token}', [BrowserSync::class, 'next'])
+            ->where('token', '[a-f0-9]{32}')
+            ->middleware(['web', 'authorize'])
+            ->name('ucenter.sync.next');
         $router->post('admin/ucenter/settings', [SettingsController::class, 'save'])
             ->middleware(['web', 'authorize', 'role:super-admin'])
             ->name('ucenter.settings.save');

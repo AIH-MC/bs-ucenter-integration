@@ -57,6 +57,13 @@ final class Settings
         return json_decode($serialized, true) ?: [];
     }
 
+    public function topLevelSyncOrigins(): array
+    {
+        $serialized = (string) option('ucenter_top_level_sync_origins', '[]', true);
+
+        return array_intersect(json_decode($serialized, true) ?: [], $this->syncOrigins());
+    }
+
     public function hasRestSecret(): bool
     {
         return (string) option('ucenter_rest_secret', '', true) !== '';

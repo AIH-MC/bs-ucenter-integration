@@ -6,14 +6,21 @@ namespace Integration\UCenter;
 
 use App\Events\UserLoggedIn;
 use App\Models\User;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 
 final class SyncController
 {
-    public function receive(Request $request, Settings $settings, LegacyCode $codec, Accounts $accounts, SyncReceipts $receipts): Response
-    {
+    public function receive(
+        Request $request,
+        Settings $settings,
+        LegacyCode $codec,
+        Accounts $accounts,
+        SyncReceipts $receipts,
+        BrowserSync $browserSync,
+    ): Response|RedirectResponse {
         $code = $request->query('code');
         $message = is_string($code) ? $codec->decode($code, $settings->legacyKey(), time()) : null;
         if ($message === null) {
@@ -21,6 +28,16 @@ final class SyncController
         }
         if ($message['action'] === 'test') {
             return $this->plain('1');
+        }
+
+        $returnPath = $request->query('return_path');
+        $source = null;
+        if ($returnPath !== null) {
+            $source = SyncTargets::origin((string) $request->headers->get('referer'));
+            if ($source === null || !in_array($source, $settings->topLevelSyncOrigins(), true)
+                || !$this->validReturnPath($returnPath)) {
+                return $this->plain('-1', 403);
+            }
         }
 
         $user = $accounts->linkedUser($message['uid']);
@@ -40,10 +57,27 @@ final class SyncController
         event('auth.login.succeeded', [$user]);
         event(new UserLoggedIn($user));
 
+        if ($source !== null) {
+            return $browserSync->start($request, $message['uid'], $source.$returnPath, $source);
+        }
+
         return response('/* UCenter synchronized */', 200, [
             'Content-Type' => 'application/javascript; charset=utf-8',
             'Cache-Control' => 'no-store',
         ]);
+    }
+
+    private function validReturnPath(mixed $target): bool
+    {
+        if (!is_string($target) || strlen($target) > 2000 || !str_starts_with($target, '/')) {
+            return false;
+        }
+
+        $path = rawurldecode($target);
+
+        return !str_starts_with($path, '//') && !str_contains($path, '\\')
+            && !preg_match('/[\x00-\x1f\x7f]/', $path)
+            && !in_array(parse_url($path, PHP_URL_PATH), ['/api/uc.php', '/api/ucenter-sync'], true);
     }
 
     private function plain(string $body, int $status = 200): Response

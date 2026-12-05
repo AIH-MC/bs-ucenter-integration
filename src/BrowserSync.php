@@ -7,14 +7,43 @@ namespace Integration\UCenter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use RuntimeException;
 
 final class BrowserSync
 {
-    public function __construct(private Settings $settings)
-    {
+    public function __construct(
+        private Settings $settings,
+        private SyncTargets $syncTargets,
+    ) {
     }
 
-    public function begin(Request $request, array $targets, string $destination): Response|RedirectResponse
+    public function start(
+        Request $request,
+        int $remoteId,
+        string $destination,
+        ?string $source = null,
+    ): Response|RedirectResponse {
+        $origins = $source === null
+            ? $this->settings->syncOrigins()
+            : array_diff($this->settings->topLevelSyncOrigins(), [$source]);
+        $legacyId = $this->settings->legacyAppId();
+        if ($legacyId <= 0 || $origins === []) {
+            return redirect()->to($destination);
+        }
+
+        try {
+            $html = $this->settings->client()->synchronizeLogin($remoteId, $legacyId);
+            $targets = $this->syncTargets->extract($html, $origins);
+        } catch (RuntimeException $error) {
+            report($error);
+
+            return redirect()->to($destination)->with('ucenter_sync_warning', '已登录皮肤站，UCenter 同步暂时不可用。');
+        }
+
+        return $this->begin($request, $targets, $destination);
+    }
+
+    private function begin(Request $request, array $targets, string $destination): Response|RedirectResponse
     {
         $topLevel = $this->settings->topLevelSyncOrigins();
         $steps = [];

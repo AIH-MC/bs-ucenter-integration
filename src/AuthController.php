@@ -133,7 +133,13 @@ final class AuthController
         $this->accounts->bind($user, $pending['remote_id']);
         $request->session()->forget('ucenter.pending_link');
 
-        return $this->startSession($request, $user, $pending['remote_id'], false, $pending['remember']);
+        return $this->startSession(
+            $request,
+            $user,
+            $pending['remote_id'],
+            remember: $pending['remember'],
+            username: $pending['username'] ?? null,
+        );
     }
 
     private function completeLogin(Request $request, array $account, bool $native = false): JsonResponse|RedirectResponse|Response
@@ -153,6 +159,7 @@ final class AuthController
                     'user_id' => $existing->uid,
                     'remote_id' => $remoteId,
                     'email' => $account['email'],
+                    'username' => $account['username'],
                     'remember' => $native && $request->boolean('keep'),
                     'expires' => time() + 300,
                 ]);
@@ -162,7 +169,14 @@ final class AuthController
             $user = $this->accounts->provision($remoteId, $account['email'], $account['username'], $this->clientIp($request));
         }
 
-        return $this->startSession($request, $user, $remoteId, $native, $native && $request->boolean('keep'));
+        return $this->startSession(
+            $request,
+            $user,
+            $remoteId,
+            $native,
+            $native && $request->boolean('keep'),
+            $account['username'],
+        );
     }
 
     private function pendingLink(Request $request): ?array
@@ -214,10 +228,13 @@ final class AuthController
         int $remoteId,
         bool $native = false,
         bool $remember = false,
-    ): JsonResponse|RedirectResponse|Response
-    {
+        ?string $username = null,
+    ): JsonResponse|RedirectResponse|Response {
         abort_if($user->permission === User::BANNED, 403);
         event('auth.login.ready', [$user]);
+        if ($username !== null) {
+            $this->accounts->ensureLoginPlayer($user, $username);
+        }
         $request->session()->forget('ucenter.pending_link');
         Auth::guard('web')->login($user, $remember);
         event('auth.login.succeeded', [$user]);

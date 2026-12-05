@@ -8,6 +8,7 @@ use App\Events\PlayerWasAdded;
 use App\Events\UserRegistered;
 use App\Models\Player;
 use App\Models\User;
+use App\Rules\PlayerName;
 use Blessing\Filter;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -109,6 +110,27 @@ final class Accounts
     public function sameEmail(string $email): ?User
     {
         return User::whereRaw('LOWER(email) = ?', [strtolower($email)])->oldest('uid')->first();
+    }
+
+    public function ensureLoginPlayer(User $user, string $name): void
+    {
+        if (Validator::make(['name' => $name], ['name' => [
+            'required',
+            new PlayerName(),
+            'min:'.option('player_name_length_min'),
+            'max:'.option('player_name_length_max'),
+        ]])->fails()) {
+            return;
+        }
+
+        DB::transaction(function () use ($user, $name): void {
+            $owner = SinglePlayer::lockOwner($user->uid);
+            if ($owner === null || $owner->players()->exists() || Player::where('name', $name)->exists()) {
+                return;
+            }
+
+            $this->createFirstPlayer($owner, $name);
+        });
     }
 
     private function insertBinding(int $remoteId, User $user): void

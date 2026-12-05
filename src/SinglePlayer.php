@@ -29,14 +29,8 @@ final class SinglePlayer
 
     private function write(Request $request, Closure $next, int $destination, ?Player $player = null)
     {
-        $connection = DB::connection();
-
-        return $connection->transaction(function () use ($connection, $request, $next, $destination, $player) {
-            if ($connection->getDriverName() === 'sqlite') {
-                // SQLite ignores SELECT FOR UPDATE. Acquire its write lock before taking a read snapshot.
-                $connection->table('users')->where('uid', $destination)->update(['uid' => $destination]);
-            }
-            $owner = User::query()->lockForUpdate()->find($destination);
+        return DB::transaction(function () use ($request, $next, $destination, $player) {
+            $owner = self::lockOwner($destination);
             if ($owner === null) {
                 return $next($request);
             }
@@ -53,5 +47,16 @@ final class SinglePlayer
 
             return $next($request);
         });
+    }
+
+    public static function lockOwner(int $uid): ?User
+    {
+        $connection = DB::connection();
+        if ($connection->getDriverName() === 'sqlite') {
+            // SQLite ignores SELECT FOR UPDATE. Acquire its write lock before taking a read snapshot.
+            $connection->table('users')->where('uid', $uid)->update(['uid' => $uid]);
+        }
+
+        return User::query()->lockForUpdate()->find($uid);
     }
 }

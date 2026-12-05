@@ -6,7 +6,7 @@
 
 1. 为新业务站登记传统应用，填写 HTTPS 应用地址和通信密钥，启用同步登录。皮肤站传统应用的通信密钥须与插件 REST Secret 一致。将业务站实际的 `/api/` 回调文件名填入 UCenter，并在皮肤站插件中允许该路径。当前皮肤站、语音站和用户中心的接口文件名分别为 `bs-sync`、`acgnai-sync` 和 `aih-uc-sync`。
 2. 为发起同步的后端授权 REST `/user/login`、`/user/synlogin` 和 `/user/synlogout`。使用 REST AppID 和 Secret 获取访问令牌。生成回调时，在 `/user/synlogin/{appId}` 或 `/user/synlogout/{appId}` 路径中填发起站的传统应用 ID。语音站在 UCenter 整合设置的「传统应用 ID」中填 `19`，用户中心通过下方的 `sync_app_id` 使用 `20`，皮肤站继续使用插件里的「传统应用 ID」。
-3. 将业务站的完整 HTTPS 回调 URL 加入皮肤站「同步登录回调地址」。语音站的 UCenter 整合设置和用户中心 `[ucenter].sync_peers` 都填写完整回调 URL，按需把其中一条设为中继。列表同时用于选择出站回调和派生可信来源。
+3. 将业务站的完整 HTTPS 回调 URL 加入皮肤站「同步登录回调地址」。语音站和用户中心也只填完整回调 URL，优先走皮肤站时将其地址排首位。列表同时用于选择出站回调和派生可信来源。
 4. 确认 UCenter 应用管理显示「通信成功」。传统签名 `action=test` 应返回 HTTP 200 和纯文本 `1`，这一步只验证服务器通信。
 
 用户中心配置示例。在已有的 `[ucenter]` 段内添加传统应用 ID 和同步站点，每行一个地址。`sync_peers = []` 会关闭跨站同步。
@@ -17,7 +17,6 @@ sync_peers = [
     "https://www.acgnai.top/api/acgnai-sync",
     "https://skin.aihmc.top/api/bs-sync",
 ]
-sync_relay_url = "https://skin.aihmc.top/api/bs-sync"
 ```
 
 ## 浏览器同步登录

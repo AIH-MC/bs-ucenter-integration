@@ -31,6 +31,7 @@ final class SyncController
         }
 
         $returnPath = $request->query('return_path');
+        $direct = $request->query('_ucenter_direct') === '1';
         $source = null;
         if ($returnPath !== null) {
             $source = SyncTargets::origin((string) $request->headers->get('referer'));
@@ -50,7 +51,7 @@ final class SyncController
             $active = $request->user('web');
             if ($active !== null) {
                 if ($accounts->remoteId($active) === null) {
-                    return $browserSync->logout($request, $destination, $source);
+                    return $direct ? redirect()->away($destination, 303) : $browserSync->logout($request, $destination, $source);
                 }
 
                 event('auth.logout.before', [$active]);
@@ -60,7 +61,7 @@ final class SyncController
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
-            return $browserSync->logout($request, $destination, $source);
+            return $direct ? redirect()->away($destination, 303) : $browserSync->logout($request, $destination, $source);
         }
 
         $user = $accounts->linkedUser($message['uid']);
@@ -81,6 +82,9 @@ final class SyncController
         event(new UserLoggedIn($user));
 
         if ($source !== null) {
+            if ($direct) {
+                return redirect()->away($source.$returnPath, 303);
+            }
             return $browserSync->start($request, $message['uid'], $source.$returnPath, $source);
         }
 

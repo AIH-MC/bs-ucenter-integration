@@ -52,7 +52,9 @@ return static function (Dispatcher $events, Filter $filter, Settings $settings, 
         return $settings->registrationClosed() ? new Rejection('站内注册已关闭。') : $previous;
     }, PHP_INT_MAX);
     $events->listen(RouteMatched::class, static function (RouteMatched $event): void {
-        if ($event->route->named('auth.handle.login') && !in_array(NativeLogin::class, $event->route->middleware(), true)) {
+        if ($event->request->isMethod('POST')
+            && $event->route->uri() === 'auth/login'
+            && !in_array(NativeLogin::class, $event->route->middleware(), true)) {
             $event->route->middleware(NativeLogin::class);
         }
     });

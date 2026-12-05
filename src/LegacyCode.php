@@ -14,7 +14,8 @@ final class LegacyCode
             return null;
         }
         $ciphertext = base64_decode(substr($code, 4), true);
-        if ($ciphertext === false || strlen($ciphertext) < 27) {
+        if ($ciphertext === false || strlen($ciphertext) < 27
+            || rtrim(base64_encode($ciphertext), '=') !== substr($code, 4)) {
             return null;
         }
 

@@ -9,11 +9,10 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Cache;
 
 final class SyncController
 {
-    public function receive(Request $request, Settings $settings, LegacyCode $codec, Accounts $accounts): Response
+    public function receive(Request $request, Settings $settings, LegacyCode $codec, Accounts $accounts, SyncReceipts $receipts): Response
     {
         $code = $request->query('code');
         $message = is_string($code) ? $codec->decode($code, $settings->legacyKey(), time()) : null;
@@ -32,7 +31,7 @@ final class SyncController
         if ($active !== null && $active->uid !== $user->uid) {
             return $this->plain('-1', 409);
         }
-        if (!Cache::add('ucenter:sync:'.hash('sha256', $code), true, LegacyCode::VALIDITY_SECONDS * 2)) {
+        if (!$receipts->claim($code)) {
             return $this->plain('-1', 403);
         }
 

@@ -7,6 +7,7 @@ namespace Integration\UCenter;
 use Composer\CaBundle\CaBundle;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 
 final class Settings
 {
@@ -52,16 +53,12 @@ final class Settings
 
     public function syncOrigins(): array
     {
-        $serialized = (string) option('ucenter_sync_origins', '[]', true);
-
-        return json_decode($serialized, true) ?: [];
+        return $this->syncOriginList('ucenter_sync_origins');
     }
 
     public function topLevelSyncOrigins(): array
     {
-        $serialized = (string) option('ucenter_top_level_sync_origins', '[]', true);
-
-        return array_intersect(json_decode($serialized, true) ?: [], $this->syncOrigins());
+        return array_intersect($this->syncOriginList('ucenter_top_level_sync_origins'), $this->syncOrigins());
     }
 
     public function hasRestSecret(): bool
@@ -83,6 +80,19 @@ final class Settings
             CaBundle::getSystemCaRootBundlePath(),
             Cache::store(),
         );
+    }
+
+    private function syncOriginList(string $key): array
+    {
+        $serialized = option($key, '[]', true);
+        if (is_file(storage_path('options.php'))) {
+            // Blessing Skin's generated options file is not refreshed when a plugin saves options.
+            $serialized = DB::table('options')->where('option_name', $key)->value('option_value') ?? $serialized;
+        }
+
+        $origins = json_decode((string) $serialized, true);
+
+        return is_array($origins) ? $origins : [];
     }
 
     private function secret(string $key): string

@@ -39,12 +39,11 @@ final class AuthController
 
     public function loginFromNativeForm(Request $request, JsonResponse $native, ?int $expectedUid = null): JsonResponse
     {
-        $ip = (string) $this->filter->apply('client_ip', (new Whip())->getValidIpAddress());
         try {
             $account = $this->settings->client()->login(
                 $request->input('identification'),
                 $request->input('password'),
-                $ip,
+                $this->clientIp($request),
             );
         } catch (RuntimeException $error) {
             report($error);
@@ -56,6 +55,7 @@ final class AuthController
         }
 
         $response = $this->completeLogin($request, $account, true);
+        $ip = (string) $this->filter->apply('client_ip', (new Whip())->getValidIpAddress());
         Cache::forget(sha1('login_fails_'.$ip));
         $request->session()->forget('login_fails');
 

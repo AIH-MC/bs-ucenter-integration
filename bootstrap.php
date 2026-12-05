@@ -8,6 +8,7 @@ use App\Services\PluginManager;
 use Blessing\Filter;
 use Blessing\Rejection;
 use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Routing\Events\RouteMatched;
 use Integration\UCenter\AuthController;
 use Integration\UCenter\NativeLogin;
 use Integration\UCenter\Settings;
@@ -50,6 +51,11 @@ return static function (Dispatcher $events, Filter $filter, Settings $settings, 
     $filter->add('can_register', static function ($previous) use ($settings) {
         return $settings->registrationClosed() ? new Rejection('站内注册已关闭。') : $previous;
     }, PHP_INT_MAX);
+    $events->listen(RouteMatched::class, static function (RouteMatched $event): void {
+        if ($event->route->named('auth.handle.login') && !in_array(NativeLogin::class, $event->route->middleware(), true)) {
+            $event->route->middleware(NativeLogin::class);
+        }
+    });
     $events->listen(ConfigureRoutes::class, static function (ConfigureRoutes $event) use ($namespace): void {
         $router = $event->router;
         $routes = $router->getRoutes();
@@ -57,8 +63,6 @@ return static function (Dispatcher $events, Filter $filter, Settings $settings, 
         foreach (['user.player.add', 'admin.players.owner'] as $name) {
             $routes->getByName($name)?->middleware(SinglePlayer::class);
         }
-        $routes->getByName('auth.handle.login')?->middleware(NativeLogin::class);
-
         $router->group(['prefix' => 'auth/ucenter', 'as' => 'ucenter.', 'middleware' => ['web', 'guest']], static function () use ($router, $namespace): void {
             $router->view('login', $namespace.'auth.login')->name('login');
             $router->post('login', [AuthController::class, 'login'])->middleware('throttle:12,1')->name('login.submit');

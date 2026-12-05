@@ -1,6 +1,6 @@
 {
   "name": "ucenter-integration",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "title": "UCenter 对接",
   "description": "通过 UCenter REST API 登录、注册和同步登录。",
   "namespace": "Integration\\UCenter",

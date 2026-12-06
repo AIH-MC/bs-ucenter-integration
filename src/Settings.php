@@ -46,6 +46,34 @@ final class Settings
         return (string) option('ucenter_registration_url', '', true);
     }
 
+    public function syncBackground(): string
+    {
+        $key = 'ucenter_sync_background';
+        $value = (string) option($key, '', true);
+        if (is_file(storage_path('options.php'))) {
+            $value = (string) (DB::table('options')->where('option_name', $key)->value('option_value') ?? $value);
+        }
+        return self::backgroundPath($value, url('/')) ?? route('ucenter.sync.background', [], false);
+    }
+
+    public static function backgroundPath(string $value, string $base): ?string
+    {
+        $value = trim($value);
+        if ($value === '' || strlen($value) > 2048 || str_starts_with($value, '//')
+            || str_contains($value, '\\') || preg_match('/[\x00-\x20\x7f]/', $value)) {
+            return null;
+        }
+        $parts = parse_url($value);
+        if ($parts === false || empty($parts['path']) && empty($parts['host']) || isset($parts['user']) || isset($parts['pass'])) {
+            return null;
+        }
+        if (isset($parts['scheme'])) {
+            return strtolower($parts['scheme']) === 'https' && !empty($parts['host'])
+                && filter_var($value, FILTER_VALIDATE_URL) !== false ? $value : null;
+        }
+        return str_starts_with($value, '/') ? $value : rtrim($base, '/').'/'.$value;
+    }
+
     public function syncOrigins(): array
     {
         return array_keys($this->syncCallbacks());

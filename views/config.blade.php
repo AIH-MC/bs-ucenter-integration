@@ -8,6 +8,11 @@
     $registrationClosed = (string) old('registration_closed', $settings->registrationClosed() ? '1' : '0') === '1';
     $legacyAppId = old('legacy_app_id', $settings->legacyAppId() > 0 ? (string) $settings->legacyAppId() : '');
     $syncCallbackUrls = old('sync_callback_urls', implode("\n", array_values($settings->syncCallbacks())));
+    $syncBackgroundValue = (string) option('ucenter_sync_background', '', true);
+    if (is_file(storage_path('options.php'))) {
+        $syncBackgroundValue = (string) (\Illuminate\Support\Facades\DB::table('options')->where('option_name', 'ucenter_sync_background')->value('option_value') ?? $syncBackgroundValue);
+    }
+    $syncBackground = old('sync_background', $syncBackgroundValue);
 @endphp
 
 <div class="content-wrapper">
@@ -145,6 +150,22 @@
                                     >{{ $syncCallbackUrls }}</textarea>
                                     <small class="form-text text-muted">每行填写一个完整的 HTTPS 回调 URL，每个站点源（origin）最多填写一条；这些地址同时用于顶层跳转同步登录。</small>
                                     @error('sync_callback_urls')
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="ucenter-sync-background">同步跳转背景</label>
+                                    <input
+                                        id="ucenter-sync-background"
+                                        name="sync_background"
+                                        type="text"
+                                        class="form-control @error('sync_background') is-invalid @enderror"
+                                        value="{{ $syncBackground }}"
+                                        placeholder="留空使用内置背景图"
+                                    >
+                                    <small class="form-text text-muted">可选，支持完整 HTTPS 图片地址或站内相对路径；留空时使用插件内置背景图。</small>
+                                    @error('sync_background')
                                         <div class="invalid-feedback">{{ $message }}</div>
                                     @enderror
                                 </div>

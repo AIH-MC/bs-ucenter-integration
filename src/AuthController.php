@@ -221,6 +221,7 @@ final class AuthController
         $destination = $request->session()->pull('last_requested_path', route('user.home'));
         if ($native && $this->settings->legacyAppId() > 0 && $this->settings->syncOrigins() !== []) {
             $request->session()->put('ucenter.sync_destination', $destination);
+            $request->session()->put('ucenter.sync_username', $username);
 
             return $this->loginRedirect(route('ucenter.sync.complete'), true);
         }
@@ -228,18 +229,19 @@ final class AuthController
             return $this->loginRedirect($destination, true);
         }
 
-        return $this->browserSync->start($request, $remoteId, $destination);
+        return $this->browserSync->start($request, $remoteId, $destination, username: $username);
     }
 
     public function finishNativeSync(Request $request): RedirectResponse|Response
     {
         $destination = $request->session()->pull('ucenter.sync_destination');
+        $username = $request->session()->pull('ucenter.sync_username');
         $remoteId = $this->accounts->remoteId($request->user());
         if ($destination === null || $remoteId === null) {
             return redirect()->route('user.home');
         }
 
-        return $this->browserSync->start($request, $remoteId, $destination);
+        return $this->browserSync->start($request, $remoteId, $destination, username: $username);
     }
 
     private function loginRedirect(string $destination, bool $native): JsonResponse|RedirectResponse

@@ -1,42 +1,199 @@
-{% extends 'auth.base' %}
-
-{% block title %}同步登录状态{% endblock %}
-
-{% block content %}
-  <div
-    id="ucenter-sync-hop"
-    class="text-center py-2"
-    data-ucenter-sync-hop
-    data-ucenter-sync-hop-origin="{{ origin }}"
-    data-ucenter-sync-hop-token="{{ step_token }}"
-  >
-    <p id="ucenter-sync-hop-status" class="mb-2 font-weight-bold" data-ucenter-sync-hop-status>
-      正在前往 {{ origin }} 完成同步登录…
-    </p>
-    <p class="text-muted small mb-3">
-      页面将自动跳转，如未自动跳转或从上一页返回，请手动选择以下操作。
-    </p>
-    <a
-      id="ucenter-sync-hop-continue"
-      href="{{ target }}"
-      referrerpolicy="origin"
-      class="btn btn-primary btn-block mb-2"
-      data-ucenter-sync-hop-target
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="origin">
+  <title>{% if sync_site_name %}{{ sync_site_name }} - {% endif %}正在同步登录状态</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --sync-bg: #F6F5FB;
+      --sync-accent: #6B4FD8;
+      --sync-accent-hover: #5A3EC4;
+      --sync-text: #1F1B2E;
+      --sync-muted: #5C5574;
+      --sync-border: rgba(107, 79, 216, 0.16);
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--sync-bg);
+      color: var(--sync-text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      line-height: 1.5;
+    }
+    .sync-stage {
+      position: relative;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      padding: 32px clamp(20px, 6vw, 72px);
+      overflow: hidden;
+    }
+    .sync-bg {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      z-index: 0;
+    }
+    .sync-scrim {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      background: linear-gradient(105deg, rgba(246, 245, 251, 0.92) 0%, rgba(246, 245, 251, 0.72) 48%, rgba(246, 245, 251, 0.25) 100%);
+    }
+    .sync-card {
+      position: relative;
+      z-index: 2;
+      width: min(440px, 100%);
+      background: rgba(246, 245, 251, 0.94);
+      border: 1px solid var(--sync-border);
+      border-radius: 20px;
+      padding: 32px 28px;
+      box-shadow: 0 20px 48px rgba(38, 28, 77, 0.14);
+      backdrop-filter: blur(12px);
+    }
+    .sync-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(107, 79, 216, 0.1);
+      color: var(--sync-accent);
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 16px;
+    }
+    .sync-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--sync-accent);
+      animation: sync-pulse 1.4s ease-in-out infinite;
+    }
+    @keyframes sync-pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    .sync-title {
+      margin: 0 0 10px;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .sync-status {
+      margin: 0 0 8px;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--sync-text);
+      word-break: break-all;
+    }
+    .sync-desc {
+      margin: 0 0 24px;
+      font-size: 14px;
+      color: var(--sync-muted);
+    }
+    .sync-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .sync-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      padding: 12px 18px;
+      border-radius: 12px;
+      font-size: 15px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .sync-btn-primary {
+      background: var(--sync-accent);
+      color: #FFFFFF;
+      border: 1px solid var(--sync-accent);
+    }
+    .sync-btn-primary:hover {
+      background: var(--sync-accent-hover);
+      border-color: var(--sync-accent-hover);
+    }
+    .sync-btn-secondary {
+      background: rgba(255, 255, 255, 0.8);
+      color: var(--sync-accent);
+      border: 1px solid rgba(107, 79, 216, 0.28);
+    }
+    .sync-btn-secondary:hover {
+      background: #FFFFFF;
+      border-color: var(--sync-accent);
+    }
+    @media (max-width: 640px) {
+      .sync-stage {
+        justify-content: center;
+        padding: 20px 16px;
+      }
+      .sync-card {
+        padding: 26px 20px;
+      }
+      .sync-title {
+        font-size: 21px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="sync-stage">
+    {% if background_url %}
+      <img class="sync-bg" src="{{ background_url }}" alt="" referrerpolicy="no-referrer">
+    {% endif %}
+    <div class="sync-scrim" aria-hidden="true"></div>
+    <section
+      id="ucenter-sync-hop"
+      class="sync-card"
+      data-ucenter-sync-hop
+      data-ucenter-sync-hop-origin="{{ origin }}"
+      data-ucenter-sync-hop-token="{{ step_token }}"
     >
-      继续前往 {{ origin }}
-    </a>
-    <a
-      id="ucenter-sync-hop-return"
-      href="{{ destination }}"
-      class="btn btn-outline-secondary btn-block"
-      data-ucenter-sync-hop-destination
-    >
-      返回皮肤站
-    </a>
-  </div>
-{% endblock %}
+      <div class="sync-badge">
+        <span class="sync-dot" aria-hidden="true"></span>
+        <span>{{ sync_site_name ?: '皮肤站' }}</span>
+      </div>
+      <h1 class="sync-title">正在同步登录状态</h1>
+      <p id="ucenter-sync-hop-status" class="sync-status" data-ucenter-sync-hop-status>
+        正在前往 {{ origin }} 完成同步登录…
+      </p>
+      <p class="sync-desc">
+        页面将自动跳转，如未自动跳转或从上一页返回，请手动选择以下操作。
+      </p>
+      <div class="sync-actions">
+        <a
+          id="ucenter-sync-hop-continue"
+          href="{{ target }}"
+          referrerpolicy="origin"
+          class="sync-btn sync-btn-primary"
+          data-ucenter-sync-hop-target
+        >
+          继续前往 {{ origin }}
+        </a>
+        <a
+          id="ucenter-sync-hop-return"
+          href="{{ destination }}"
+          class="sync-btn sync-btn-secondary"
+          data-ucenter-sync-hop-destination
+        >
+          返回皮肤站
+        </a>
+      </div>
+    </section>
+  </main>
 
-{% block before_foot %}
   <script>
     (function () {
       var hopElement = document.getElementById('ucenter-sync-hop');
@@ -70,4 +227,5 @@
       window.location.assign(targetHref);
     })();
   </script>
-{% endblock %}
+</body>
+</html>

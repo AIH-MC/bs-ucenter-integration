@@ -27,6 +27,7 @@ final class SettingsController
             'registration_closed' => ['required', 'boolean'],
             'registration_url' => ['nullable', 'required_if:registration_closed,1', 'url:https', 'max:255'],
             'sync_callback_urls' => ['nullable', 'string', 'max:2000'],
+            'sync_background' => ['nullable', 'string', 'max:2048'],
         ]);
 
         $parts = parse_url($data['url']);
@@ -42,7 +43,12 @@ final class SettingsController
             throw ValidationException::withMessages(['sync_callback_urls' => '每行填写一个完整的 HTTPS 回调 URL。同一站点源只能填写一次。']);
         }
 
+        $background = trim($data['sync_background'] ?? '');
+        if ($background !== '' && Settings::backgroundPath($background, url('/')) === null) {
+            throw ValidationException::withMessages(['sync_background' => '背景地址须为 HTTPS URL 或站点相对路径。']);
+        }
         $options = [
+            'ucenter_sync_background' => $background,
             'ucenter_url' => rtrim($data['url'], '/'),
             'ucenter_rest_app_id' => $data['rest_app_id'],
             'ucenter_legacy_app_id' => (string) ($data['legacy_app_id'] ?? ''),

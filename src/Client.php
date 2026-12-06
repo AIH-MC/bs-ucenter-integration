@@ -61,6 +61,20 @@ final class Client
         return ['status' => $status, 'username' => $data['username'], 'email' => $data['email']];
     }
 
+    /** @return array{username: string, email: string} */
+    public function profile(int $uid): array
+    {
+        $response = $this->authenticatedRequest('/user/get_user', ['username' => $uid, 'isuid' => 1]);
+        $profile = $response['data'] ?? null;
+        if ($response['ret'] !== 0 || !is_array($profile) || (string) ($profile['uid'] ?? '') !== (string) $uid
+            || !is_string($profile['username'] ?? null) || $profile['username'] === ''
+            || !is_string($profile['email'] ?? null)) {
+            throw new RuntimeException('UCenter did not return the requested account.');
+        }
+
+        return ['username' => $profile['username'], 'email' => $profile['email']];
+    }
+
     public function register(string $username, string $email, string $password, string $ip): int
     {
         $response = $this->authenticatedRequest('/user/register', [

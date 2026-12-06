@@ -94,6 +94,40 @@ final class Accounts
         });
     }
 
+    public function resolveSyncUser(int $remoteId, string $email, string $username, string $ip): ?User
+    {
+        $result = Cache::lock('ucenter:account-binding', 30)->block(5, function () use ($remoteId, $email, $username) {
+            $linked = $this->linkedUser($remoteId);
+            if ($linked !== null) {
+                return $linked;
+            }
+
+            return DB::transaction(function () use ($remoteId, $email, $username) {
+                $matches = User::whereRaw('LOWER(email) = ?', [strtolower($email)])->limit(2)->lockForUpdate()->get();
+                if ($matches->isEmpty()) {
+                    return false;
+                }
+
+                $user = $matches->first();
+                if ($matches->count() !== 1 || $user->permission === User::BANNED
+                    || $user->nickname !== $username || $this->remoteId($user) !== null
+                    || !filter_var(env('UCENTER_TRUST_VERIFIED_EMAIL', false), FILTER_VALIDATE_BOOLEAN)
+                    || !$user->players()->where('name', $username)->pluck('name')->containsStrict($username)) {
+                    return null;
+                }
+
+                $user->email = $email;
+                $user->nickname = $username;
+                $user->save();
+                $this->insertBinding($remoteId, $user);
+
+                return $user;
+            });
+        });
+
+        return $result === false ? $this->provision($remoteId, $email, $username, $ip) : $result;
+    }
+
     public function checkRegistrationAvailability(string $email, string $ip, ?string $playerName): void
     {
         if ($this->sameEmail($email) !== null) {

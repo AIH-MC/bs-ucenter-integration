@@ -10,6 +10,11 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
+use RuntimeException;
+use AIHUCenterSyncProgress as Progress;
+
+require_once dirname(__DIR__).'/SyncProgress.php';
 
 final class SyncController
 {
@@ -51,7 +56,9 @@ final class SyncController
             $active = $request->user('web');
             if ($active !== null) {
                 if ($accounts->remoteId($active) === null) {
-                    return $direct ? redirect()->away($destination, 303) : $browserSync->logout($request, $destination, $source);
+                    return $direct
+                        ? redirect()->away(Progress::report($source, $returnPath, 'failed', (string) option_localized('site_name')), 303)
+                        : $browserSync->logout($request, $destination, $source);
                 }
 
                 event('auth.logout.before', [$active]);
@@ -61,19 +68,41 @@ final class SyncController
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
-            return $direct ? redirect()->away($destination, 303) : $browserSync->logout($request, $destination, $source);
+            return $direct
+                ? redirect()->away(Progress::report($source, $returnPath, 'done', (string) option_localized('site_name')), 303)
+                : $browserSync->logout($request, $destination, $source);
         }
 
-        $user = $accounts->linkedUser($message['uid']);
-        if ($user === null || $user->permission === User::BANNED) {
-            return $this->skipOrReject($source, $returnPath, $direct, 403);
-        }
+        $uid = $message['uid'];
+        $user = $accounts->linkedUser($uid);
         $active = $request->user('web');
-        if ($active !== null && $active->uid !== $user->uid) {
+        if ($active !== null && $active->uid !== $user?->uid) {
             return $this->skipOrReject($source, $returnPath, $direct, 409);
+        }
+        if (($user === null && $source === null) || $user?->permission === User::BANNED) {
+            return $this->skipOrReject($source, $returnPath, $direct, 403);
         }
         if (!$receipts->claim($code)) {
             return $this->plain('-1', 403);
+        }
+
+        if ($user === null) {
+            try {
+                $profile = $settings->client()->profile($uid);
+            } catch (RuntimeException $error) {
+                report($error);
+
+                return $this->skipOrReject($source, $returnPath, $direct, 502);
+            }
+            try {
+                $user = $accounts->resolveSyncUser($uid, $profile['email'], $profile['username'], (string) $request->ip());
+            } catch (ValidationException) {
+                return $this->skipOrReject($source, $returnPath, $direct, 409);
+            }
+            if ($user === null || $user->permission === User::BANNED) {
+                return $this->skipOrReject($source, $returnPath, $direct, 403);
+            }
+            $accounts->ensureLoginPlayer($user, $profile['username']);
         }
 
         event('auth.login.ready', [$user]);
@@ -83,7 +112,7 @@ final class SyncController
 
         if ($source !== null) {
             if ($direct) {
-                return redirect()->away($source.$returnPath, 303);
+                return redirect()->away(Progress::report($source, $returnPath, 'done', (string) option_localized('site_name')), 303);
             }
             return $browserSync->start($request, $message['uid'], $source.$returnPath, $source);
         }
@@ -113,7 +142,7 @@ final class SyncController
     {
         if ($direct && $source !== null && is_string($path)
             && preg_match('~^/(?:api/ucenter-sync-next\?flow=[a-f0-9]{32,48}|user/ucenter/sync/next/[a-f0-9]{32}|api/discuz-sync-next\.php)$~D', $path)) {
-            return redirect()->away($source.$path, 303, ['Cache-Control' => 'no-store', 'Referrer-Policy' => 'no-referrer']);
+            return redirect()->away(Progress::report($source, $path, 'failed', (string) option_localized('site_name')), 303, ['Cache-Control' => 'no-store', 'Referrer-Policy' => 'no-referrer']);
         }
         return $this->plain('-1', $status);
     }

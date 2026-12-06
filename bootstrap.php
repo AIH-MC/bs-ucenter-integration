@@ -94,6 +94,14 @@ return static function (Dispatcher $events, Filter $filter, Settings $settings, 
         $router->post('admin/ucenter/settings', [SettingsController::class, 'save'])
             ->middleware(['web', 'authorize', 'role:super-admin'])
             ->name('ucenter.settings.save');
+        $router->get('user/ucenter/sync/background', static function () {
+            $image = __DIR__.'/img/ucenter-sync-portrait-v2.jpg';
+            abort_unless(is_readable($image), 404);
+            return response(file_get_contents($image), 200, [
+                'Content-Type' => 'image/jpeg',
+                'Cache-Control' => 'private, max-age=86400',
+            ]);
+        })->name('ucenter.sync.background');
         $router->get('api/bs-sync', [SyncController::class, 'receive'])
             ->middleware('web')
             ->name('ucenter.sync.receive');
